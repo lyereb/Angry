@@ -1,0 +1,12 @@
+{
+  "name": "angry-octo-basketball-pk",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "《愤怒的章鱼 ANGRY OCTO》WhackGameSDK 纯静态 H5 双人抢 5 球实时弹跳投篮 PK 小游戏",
+  "scripts": {
+    "start": "node scripts/dev_server.mjs",
+    "build": "node scripts/build_static.mjs",
+    "pack": "cmd /c 打包游戏.cmd --no-pause",
+    "test": "node scripts/test_sdk_pk.mjs"
+  }
+}

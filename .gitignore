@@ -1,0 +1,7 @@
+dist/
+release/
+node_modules/
+assets_ref/
+*.log
+.DS_Store
+Thumbs.db

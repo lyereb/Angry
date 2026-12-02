@@ -45,8 +45,12 @@ function elementSweptBounds(el) {
   let halfW = 0;
   let halfH = 0;
   if (el.type === 'balloon') {
-    halfW = el.radius;
-    halfH = el.radius;
+    return {
+      minX: el.x - dx - Math.max(el.radius, el.hasCrate ? 24 : 0),
+      maxX: el.x + dx + Math.max(el.radius, el.hasCrate ? 24 : 0),
+      minY: el.y - dy - el.radius,
+      maxY: el.y + dy + (el.hasCrate ? el.radius + 57 : el.radius)
+    };
   } else if (el.type === 'spinner') {
     const r = el.length * 0.5;
     halfW = r;
@@ -376,19 +380,25 @@ for (const level of levels) {
 }
 
 if (!only.length) {
-  if (ricochetLevels < 15 || chainLevels < 10 || Object.values(heights).some((count) => count < 4)) {
+  const n = levels.length;
+  const minRicochet = Math.ceil(n * 0.75);
+  const minChain = Math.ceil(n * 0.5);
+  const minBand = Math.ceil(n * 0.2);
+  const minMovingObs = Math.ceil(n * 0.45);
+  const minMovingHoop = Math.ceil(n * 0.25);
+  if (ricochetLevels < minRicochet || chainLevels < minChain || Object.values(heights).some((count) => count < minBand)) {
     failures.push('关卡池的反弹、连续碰撞或篮筐高度分布不合要求');
   }
-  if (movingObstacleLevels < 9) {
-    failures.push(`包含移动障碍物的关卡不足（${movingObstacleLevels} < 9）`);
+  if (movingObstacleLevels < minMovingObs) {
+    failures.push(`包含移动障碍物的关卡不足（${movingObstacleLevels} < ${minMovingObs}）`);
   }
-  if (movingHoopLevels < 5) {
-    failures.push(`包含上下移动篮筐的关卡不足（${movingHoopLevels} < 5）`);
+  if (movingHoopLevels < minMovingHoop) {
+    failures.push(`包含上下移动篮筐的关卡不足（${movingHoopLevels} < ${minMovingHoop}）`);
   }
 }
 
 console.log(
-  `汇总 | 实际档平均 ${(total / (levels.length * SIDES.length)).toFixed(2)} 球 | 反弹关 ${ricochetLevels}/20 | 多机关连弹 ${chainLevels}/20 | 移动障碍 ${movingObstacleLevels}/20 | 上下移动篮筐 ${movingHoopLevels}/20 | 高/中/低篮 ${[heights.high, heights.mid, heights.low].join('/')}`
+  `汇总 | 实际档平均 ${(total / (levels.length * SIDES.length)).toFixed(2)} 球 | 反弹关 ${ricochetLevels}/${levels.length} | 多机关连弹 ${chainLevels}/${levels.length} | 移动障碍 ${movingObstacleLevels}/${levels.length} | 上下移动篮筐 ${movingHoopLevels}/${levels.length} | 高/中/低篮 ${[heights.high, heights.mid, heights.low].join('/')}`
 );
 for (const failure of failures) console.log('! ' + failure);
 if (failures.length && STRICT) process.exitCode = 1;

@@ -69,15 +69,16 @@ try {
   server.close();
 }
 
-// 3. 验证同种子 20 关递进洗牌、20 关物理难度与对称红线、以及 P1/P2 权威同步预测逻辑
+// 3. 验证同种子 40 关递进洗牌、40 关物理难度与对称红线、以及 P1/P2 权威同步预测逻辑
+const { TOTAL_LEVELS } = await import('../dist/shared/constants.js');
 const { generateSeededLevelQueue, getLevelById } = await import('../dist/shared/levels.js');
 const { PhysicsWorld } = await import('../dist/shared/physics.js');
 
 const q1 = generateSeededLevelQueue('G_ROOM_888', true);
 const q2 = generateSeededLevelQueue('G_ROOM_888', true);
 assert.deepEqual(q1, q2, '相同 roomId 应抽出完全一致的关卡队列');
-assert.equal(q1.length, 20, '关卡队列长度应为 20');
-assert.equal(new Set(q1).size, 20, '20 关队列不应重复');
+assert.equal(q1.length, TOTAL_LEVELS, `关卡队列长度应为 ${TOTAL_LEVELS}`);
+assert.equal(new Set(q1).size, TOTAL_LEVELS, `${TOTAL_LEVELS} 关队列不应重复`);
 assert.equal(getLevelById(q1[0]).difficulty, 1, '第 1 局应从第一梯队抽取');
 assert.equal(getLevelById(q1[1]).difficulty, 2, '第 2 局应从第二梯队抽取');
 assert.equal(getLevelById(q1[2]).difficulty, 2, '第 3 局应从第二梯队抽取');

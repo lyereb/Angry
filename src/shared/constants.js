@@ -41,7 +41,7 @@ export const DEFAULT_HOOP_WIDTH = 90;  // 两篮沿中心距（内净宽约 74px
 
 // 赛制规则
 export const TARGET_WINS = 5;          // 抢 5 胜制（BO9）
-export const TOTAL_LEVELS = 20;        // 共 20 关随机抽题
+export const TOTAL_LEVELS = 40;        // 共 40 关随机抽题
 
 // 网络同步参数
 export const SERVER_SNAPSHOT_HZ = 20;  // 服务端 20Hz 快照广播

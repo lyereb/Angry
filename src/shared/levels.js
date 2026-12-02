@@ -39,8 +39,8 @@ function wind(x, y, w, h, fx, fy) {
 function magnet(x, y, radius, strength) {
   return { type: 'magnet', x, y, radius, strength };
 }
-function balloon(x, y, radius, hp) {
-  return { type: 'balloon', x, y, radius, hp, hasCrate: false };
+function balloon(x, y, radius, hp, hasCrate = false) {
+  return { type: 'balloon', x, y, radius, hp, hasCrate };
 }
 function spinner(x, y, length, angularSpeed, angle) {
   return { type: 'spinner', x, y, length, thickness: 18, angularSpeed, angle };
@@ -52,10 +52,11 @@ function hoopLift(dy, periodMs) {
   return { type: 'linear', dx: 0, dy, periodMs };
 }
 
-function court({ id, name, subtitle, theme, spawnY, hoopY, hoopMotion = null, sides, center = [] }) {
+function court({ id, name, subtitle, theme, difficulty, spawnY, hoopY, hoopMotion = null, sides, center = [] }) {
+  const tier = difficulty ?? (((id - 1) % 20) + 1 <= 5 ? 1 : ((id - 1) % 20) + 1 <= 13 ? 2 : 3);
   return {
     id, name, subtitle, theme, sideWalls: true,
-    difficulty: id <= 5 ? 1 : id <= 13 ? 2 : 3,
+    difficulty: tier,
     spawns: {
       p1: { x: EDGE_SPAWN_X, y: spawnY },
       p2: { x: WORLD_WIDTH - EDGE_SPAWN_X, y: spawnY }
@@ -380,6 +381,313 @@ export const LEVELS = [
     center: [
       bank(360, 270, 138, 22, 0, 0.95),
       spring(360, 908, 128, 0, 330)
+    ]
+  }),
+  court({
+    id: 21, name: '折翼高台', theme: 'sunset',
+    subtitle: '双翼大斜板与高空顶盖构成宽阔折返走廊',
+    spawnY: 920,
+    hoopY: 640,
+    sides: [
+      bank(217, 460, 132, 22, 0.55, 0.96),
+      brick(214, 310, 110, 24, 0.34),
+      bank(295, 1001, 108, 22, -0.52, 0.95)
+    ],
+    center: [
+      bank(360, 245, 156, 22, 0, 0.96),
+      brick(360, 925, 124, 26, 0)
+    ]
+  }),
+  court({
+    id: 22, name: '弹簧走廊', theme: 'mint',
+    subtitle: '借双侧迎球弹簧打出二段冲天折返',
+    spawnY: 925,
+    hoopY: 500,
+    sides: [
+      spring(225, 632, 106, 0.45, 340),
+      bank(229, 362, 124, 22, -0.12, 0.96),
+      spring(269, 1057, 100, -0.44, 345)
+    ],
+    center: [
+      bank(360, 233, 156, 22, 0, 0.95),
+      bank(360, 906, 131, 22, 0, 0.96)
+    ]
+  }),
+  court({
+    id: 23, name: '浮动海湾', theme: 'coral',
+    subtitle: '大振幅升降篮筐配海星双柱，把握高抛落点',
+    spawnY: 925,
+    hoopY: 650,
+    hoopMotion: hoopLift(70, 3600),
+    sides: [
+      bank(205, 450, 126, 22, 0.34, 0.96),
+      bank(233, 314, 112, 22, 0.41, 0.95),
+      starPole(268, 1020)
+    ],
+    center: [
+      bank(360, 250, 148, 22, 0, 0.96),
+      brick(360, 940, 112, 26, 0)
+    ]
+  }),
+  court({
+    id: 24, name: '顺风扬帆', theme: 'mint',
+    subtitle: '双侧横风推着高球掠过顶盖再砸入低篮',
+    spawnY: 940,
+    hoopY: 835,
+    sides: [
+      wind(220, 508, 118, 175, 540, 0),
+      bank(200, 319, 126, 22, 0.4, 0.96),
+      brick(255, 1045, 106, 24, -0.24)
+    ],
+    center: [
+      bank(360, 265, 152, 22, 0, 0.95),
+      bank(360, 679, 100, 22, 0, 0.94)
+    ]
+  }),
+  court({
+    id: 25, name: '潮汐翼桥', theme: 'sunset',
+    subtitle: '随两侧升降翼板的起伏抓准反弹入筐时机',
+    spawnY: 925,
+    hoopY: 690,
+    sides: [
+      lift(180, 538, 110, 22, 52, 3000, -0.37, 'bank'),
+      brick(236, 356, 114, 24, 0.27),
+      bank(268, 1065, 106, 22, -0.08, 0.95)
+    ],
+    center: [
+      bank(360, 249, 140, 22, 0, 0.95),
+      bank(360, 930, 123, 22, 0, 0.95)
+    ]
+  }),
+  court({
+    id: 26, name: '吊箱气球', theme: 'coral',
+    subtitle: '气球高弹、吊箱稳挡，找准空档把球折向高篮',
+    spawnY: 925,
+    hoopY: 535,
+    sides: [
+      balloon(215, 526, 38, 99, true),
+      bank(212, 411, 124, 22, 0.64, 0.96),
+      spring(283, 1048, 102, -0.29, 345)
+    ],
+    center: [
+      bank(360, 259, 130, 22, 0, 0.95),
+      brick(360, 863, 119, 26, 0)
+    ]
+  }),
+  court({
+    id: 27, name: '滑门星塔', theme: 'mint',
+    subtitle: '穿过左右横移闸门，借高台与海星柱攻克低篮',
+    spawnY: 940,
+    hoopY: 860,
+    sides: [
+      slide(243, 540, 94, 22, 38, 2800, 0.33, 'brick'),
+      bank(162, 345, 122, 22, -0.24, 0.96),
+      bank(256, 1065, 106, 22, -0.54, 0.95)
+    ],
+    center: [
+      bank(360, 247, 154, 22, 0, 0.95),
+      starPole(360, 1017)
+    ]
+  }),
+  court({
+    id: 28, name: '磁流升降', theme: 'sunset',
+    subtitle: '上升气流与双磁铁联手画出奇幻弧线追击动篮',
+    spawnY: 925,
+    hoopY: 630,
+    hoopMotion: hoopLift(62, 3400),
+    sides: [
+      wind(191, 558, 102, 195, 0, -620),
+      magnet(220, 418, 142, 980),
+      bank(265, 1017, 108, 22, -0.26, 0.95)
+    ],
+    center: [
+      bank(360, 240, 134, 22, 0, 0.95),
+      brick(360, 920, 118, 26, 0)
+    ]
+  }),
+  court({
+    id: 29, name: '双簧峡谷', theme: 'coral',
+    subtitle: '高位倒扣弹簧下压配合升降翼板精准落低篮',
+    spawnY: 940,
+    hoopY: 815,
+    sides: [
+      spring(215, 365, 104, 2.55, 300),
+      lift(225, 575, 108, 22, 48, 2900, 0.28, 'bank'),
+      brick(259, 1046, 104, 24, -0.09)
+    ],
+    center: [
+      bank(360, 260, 146, 22, 0, 0.95),
+      bank(360, 635, 114, 22, 0, 0.94)
+    ]
+  }),
+  court({
+    id: 30, name: '风车云顶', theme: 'mint',
+    subtitle: '高位风车配底部弹簧，把球挑上高空篮筐',
+    spawnY: 925,
+    hoopY: 520,
+    sides: [
+      spinner(220, 475, 96, 1.1, 0.35),
+      bank(209, 376, 118, 22, 0.01, 0.96),
+      spring(268, 994, 104, 0.15, 322)
+    ],
+    center: [
+      bank(360, 227, 138, 22, 0, 0.95),
+      bank(360, 880, 128, 22, 0, 0.96)
+    ]
+  }),
+  court({
+    id: 31, name: '护盾双球', theme: 'sunset',
+    subtitle: '2 点耐久护盾气球可绕打也可连砸破盾，追击升降低篮',
+    spawnY: 935,
+    hoopY: 825,
+    hoopMotion: hoopLift(42, 3500),
+    sides: [
+      balloon(224, 595, 38, 2),
+      bank(215, 415, 118, 22, 0.32, 0.96),
+      brick(268, 1045, 102, 24, -0.32)
+    ],
+    center: [
+      bank(360, 255, 146, 22, 0, 0.95),
+      brick(360, 655, 154, 26, 0)
+    ]
+  }),
+  court({
+    id: 32, name: '逆风风车', theme: 'coral',
+    subtitle: '横风把球送向旋转风车，借桨叶劲道直切中篮',
+    spawnY: 925,
+    hoopY: 710,
+    sides: [
+      wind(194, 641, 116, 165, 520, 0),
+      spinner(258, 483, 96, 1.15, 0.25),
+      bank(265, 1030, 108, 22, -0.28, 0.95)
+    ],
+    center: [
+      bank(360, 260, 148, 22, 0, 0.95),
+      brick(360, 950, 118, 26, 0)
+    ]
+  }),
+  court({
+    id: 33, name: '星柱弹网', theme: 'mint',
+    subtitle: '两侧横移弹力板配双海星木柱，连弹冲上高篮',
+    spawnY: 925,
+    hoopY: 485,
+    sides: [
+      slide(262, 609, 96, 22, 36, 2800, 0.08, 'bank'),
+      bank(184, 317, 122, 22, -0.01, 0.96),
+      starPole(271, 1031)
+    ],
+    center: [
+      bank(360, 262, 180, 22, 0, 0.95),
+      spring(360, 896, 140, 0, 350)
+    ]
+  }),
+  court({
+    id: 34, name: '双闸动篮', theme: 'sunset',
+    subtitle: '横移铁门与上下移动篮筐节奏交织的双重预判',
+    spawnY: 925,
+    hoopY: 660,
+    hoopMotion: hoopLift(68, 3300),
+    sides: [
+      slide(232, 480, 94, 22, 38, 2700, 0.1, 'brick'),
+      bank(182, 245, 120, 22, 0.53, 0.96),
+      spring(256, 1065, 100, -0.58, 340)
+    ],
+    center: [
+      bank(360, 237, 128, 22, 0, 0.95),
+      brick(360, 975, 156, 26, 0)
+    ]
+  }),
+  court({
+    id: 35, name: '磁铁风车', theme: 'coral',
+    subtitle: '磁场拉弯轨迹再经风车抽打，划出华丽高空折线',
+    spawnY: 925,
+    hoopY: 550,
+    sides: [
+      magnet(221, 382, 146, 1100),
+      spinner(196, 560, 94, 1.1, 0.35),
+      spring(268, 1015, 102, -0.3, 340)
+    ],
+    center: [
+      bank(360, 239, 166, 22, 0, 0.95),
+      bank(360, 880, 118, 22, 0, 0.96)
+    ]
+  }),
+  court({
+    id: 36, name: '三簧共振', theme: 'mint',
+    subtitle: '顶部、两侧与中底三重弹簧配合升降板连环爆弹',
+    spawnY: 940,
+    hoopY: 850,
+    sides: [
+      spring(257, 349, 102, 2.3, 280),
+      lift(225, 534, 104, 22, 48, 2900, 0.29, 'bank'),
+      spring(269, 1050, 98, -0.14, 315)
+    ],
+    center: [
+      bank(360, 288, 154, 22, 0, 0.95),
+      spring(360, 660, 101, 0, 280)
+    ]
+  }),
+  court({
+    id: 37, name: '气球电梯', theme: 'sunset',
+    subtitle: '耐久气球、升降翼板与上下动篮的三重弹跳协奏',
+    spawnY: 925,
+    hoopY: 680,
+    hoopMotion: hoopLift(66, 3400),
+    sides: [
+      balloon(230, 455, 38, 99),
+      lift(193, 600, 104, 22, 44, 2900, 0.53, 'bank'),
+      bank(237, 1049, 106, 22, -0.13, 0.95)
+    ],
+    center: [
+      bank(360, 255, 146, 22, 0, 0.95),
+      brick(360, 950, 118, 26, 0)
+    ]
+  }),
+  court({
+    id: 38, name: '双滑星廊', theme: 'coral',
+    subtitle: '高低两层错频横移闸门守卫低篮与海星柱',
+    spawnY: 940,
+    hoopY: 805,
+    sides: [
+      slide(243, 389, 94, 22, 38, 2600, 0.58, 'brick'),
+      slide(241, 569, 94, 22, 36, 3200, -0.29, 'bank'),
+      bank(267, 1041, 106, 22, -0.9, 0.95)
+    ],
+    center: [
+      bank(360, 260, 148, 22, 0, 0.95),
+      starPole(360, 957)
+    ]
+  }),
+  court({
+    id: 39, name: '飓风动篮', theme: 'mint',
+    subtitle: '强上升气流配倒扣弹簧与升降板，驾驭高空动篮',
+    spawnY: 925,
+    hoopY: 540,
+    hoopMotion: hoopLift(64, 3500),
+    sides: [
+      wind(222, 565, 104, 205, 0, -700),
+      spring(207, 288, 102, 2.83, 289),
+      lift(283, 1002, 104, 22, 42, 3000, -0.05, 'bank')
+    ],
+    center: [
+      bank(360, 245, 146, 22, 0, 0.95),
+      brick(360, 912, 116, 26, 0)
+    ]
+  }),
+  court({
+    id: 40, name: '黄金终章', theme: 'coral',
+    subtitle: '风车、横移门与大振幅升降篮筐的压轴巅峰对决',
+    spawnY: 925,
+    hoopY: 655,
+    hoopMotion: hoopLift(74, 3400),
+    sides: [
+      spinner(222, 555, 96, 1.15, 0.35),
+      slide(208, 360, 94, 22, 36, 2800, 0.77, 'bank'),
+      bank(300, 1048, 106, 22, -0.64, 0.95)
+    ],
+    center: [
+      bank(360, 267, 160, 22, 0, 0.95),
+      spring(360, 898, 131, 0, 345)
     ]
   })
 ];

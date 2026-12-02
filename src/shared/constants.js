@@ -5,10 +5,10 @@ export const WORLD_HEIGHT = 1280;
 
 // 物理模拟参数（固定 60Hz 步进，内部 4 次子步进彻底防高速穿墙）
 export const FIXED_DT = 1 / 60;
-export const SUB_STEPS = 4;
+export const SUB_STEPS = 5;
 export const GRAVITY = 1520;           // 像素/秒²
 export const AIR_DRAG = 0.9985;        // 每帧微小空气阻力
-export const MAX_BALL_SPEED = 1650;    // 最大速度上限，防高弹失控
+export const MAX_BALL_SPEED = 2500;    // 最大速度上限，适配高力度投篮与弹簧加速防失控
 
 // 篮球与角色参数
 export const BALL_RADIUS = 25;
@@ -20,7 +20,7 @@ export const CHAR_HEIGHT = 78;
 // 单键蓄力参数
 export const CHARGE_DURATION = 0.75;   // 从 0 到 100% 蓄满耗时（秒）
 export const MIN_INPUT_CHARGE = 0.05;  // 点按也会发出最低力度
-export const SHOOT_SPEED = 1210;      // 固定出手初速度，蓄力只改变角度
+export const SHOOT_SPEED = 1815;      // 固定出手初速度（较初始 1210 提升 50%），蓄力只改变角度
 
 export function getLaunchAngle(side, charge) {
   const strength = Math.max(MIN_INPUT_CHARGE, Math.min(charge, 1));

@@ -52,15 +52,10 @@ function hoopLift(dy, periodMs) {
   return { type: 'linear', dx: 0, dy, periodMs };
 }
 
-function court({ id, name, subtitle, theme, difficulty, spawnY, hoopY, hoopMotion = null, sides, center = [] }) {
-  const tier = difficulty ?? (((id - 1) % 20) + 1 <= 5 ? 1 : ((id - 1) % 20) + 1 <= 13 ? 2 : 3);
+function court({ id, name, subtitle, theme, spawnY, hoopY, hoopMotion = null, sides, center = [] }) {
   return {
     id, name, subtitle, theme, sideWalls: true,
-    difficulty: tier,
-    spawns: {
-      p1: { x: EDGE_SPAWN_X, y: spawnY },
-      p2: { x: WORLD_WIDTH - EDGE_SPAWN_X, y: spawnY }
-    },
+    spawn: { x: EDGE_SPAWN_X, y: spawnY },
     hoops: [{
       id: 'center',
       x: WORLD_WIDTH / 2,
@@ -369,7 +364,7 @@ export const LEVELS = [
   }),
   court({
     id: 20, name: '终极海湾', theme: 'coral',
-    subtitle: '上升风场、风车与上下移动篮筐的终极对决',
+    subtitle: '利用上升风场穿过风车，投进上下移动的篮筐',
     spawnY: 925,
     hoopY: 560,
     hoopMotion: hoopLift(68, 3500),
@@ -676,7 +671,7 @@ export const LEVELS = [
   }),
   court({
     id: 40, name: '黄金终章', theme: 'coral',
-    subtitle: '风车、横移门与大振幅升降篮筐的压轴巅峰对决',
+    subtitle: '穿过风车与横移门，瞄准大幅升降的篮筐',
     spawnY: 925,
     hoopY: 655,
     hoopMotion: hoopLift(74, 3400),
@@ -694,61 +689,4 @@ export const LEVELS = [
 
 export function getLevelById(id) {
   return LEVELS.find((l) => l.id === id) || LEVELS[0];
-}
-
-/**
- * 基于字符串种子生成确定性伪随机数（Mulberry32 + FNV-1a 哈希），
- * 用于社群 PK 双方使用同一 chatRoomId 抽出完全一致的关卡序列。
- */
-function createSeededRandom(seed) {
-  const text = String(seed ?? 'default');
-  let h = 2166136261;
-  for (let i = 0; i < text.length; i++) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  let state = h >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(state ^ (state >>> 15), 1 | state);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function shuffleInPlace(arr, rng) {
-  for (let i = arr.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [arr[i], arr[j]] = [arr[j], arr[i]];
-  }
-  return arr;
-}
-
-/**
- * 抢 5 胜递进节奏洗牌器（20 关不重复）：
- * - 第 1 局：必从第一梯队（difficulty === 1, 01~05）随机抽取
- * - 第 2~3 局：优先从第二梯队（difficulty === 2, 06~13）随机抽取
- * - 第 4 局起：剩余全部关卡（含第三梯队 14~20 大师关）等概率混合洗牌
- */
-export function generateRandomLevelQueue(pacedCurve = true, rng = Math.random) {
-  if (!pacedCurve) {
-    return shuffleInPlace(LEVELS.map((l) => l.id), rng);
-  }
-
-  const tier1 = shuffleInPlace(LEVELS.filter((l) => l.difficulty === 1).map((l) => l.id), rng);
-  const tier2 = shuffleInPlace(LEVELS.filter((l) => l.difficulty === 2).map((l) => l.id), rng);
-  const tier3 = shuffleInPlace(LEVELS.filter((l) => l.difficulty === 3).map((l) => l.id), rng);
-
-  const head = [
-    tier1.shift(),
-    tier2.shift(),
-    tier2.shift()
-  ].filter((id) => id !== undefined);
-
-  const rest = shuffleInPlace([...tier1, ...tier2, ...tier3], rng);
-  return [...head, ...rest];
-}
-
-export function generateSeededLevelQueue(seed, pacedCurve = true) {
-  return generateRandomLevelQueue(pacedCurve, createSeededRandom(seed));
 }

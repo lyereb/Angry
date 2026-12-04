@@ -2,16 +2,45 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="format-detection" content="telephone=no" />
-  <title>愤怒的章鱼 ANGRY OCTO · 弹跳投篮PK</title>
+  <title>愤怒的章鱼 ANGRY OCTO · 单人闯关</title>
   <link rel="icon" type="image/png" href="./assets/game-icon.png" />
   <link rel="stylesheet" href="./css/style.css" />
-  <link rel="stylesheet" href="./vendor/whack-game-sdk/styles.css" />
 </head>
 <body>
-  <div id="whack-sdk-root"></div>
-  <script type="module" src="./js/whack-sdk-bridge.js"></script>
+  <main class="court" aria-label="愤怒的章鱼单人闯关">
+    <canvas id="court" aria-label="投篮场地"></canvas>
+
+    <header class="hud">
+      <div class="level-card">
+        <p id="level-count"></p>
+        <h1 id="level-name"></h1>
+      </div>
+      <div class="actions">
+        <button type="button" id="retry">重试本关</button>
+        <button type="button" id="sound" aria-label="音效" aria-pressed="true">音效开</button>
+      </div>
+      <p class="hint" id="level-hint"></p>
+    </header>
+
+    <div class="controls">
+      <p id="shot-status" role="status">按住调角，松手投篮</p>
+      <button type="button" id="shoot" aria-describedby="shot-status">
+        <span class="shoot-label">投篮 <kbd>空格</kbd></span>
+        <span class="charge-track" aria-hidden="true"><span id="charge"></span></span>
+      </button>
+    </div>
+
+    <section class="finish" id="finish" aria-labelledby="finish-title" hidden>
+      <div class="finish-card">
+        <img src="./assets/octo_p1_idle.png" alt="" />
+        <h2 id="finish-title">全部通关！</h2>
+        <p id="finish-details"></p>
+        <button type="button" id="replay">再玩一次</button>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="./js/solo.js"></script>
 </body>
 </html>

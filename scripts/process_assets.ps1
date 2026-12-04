@@ -1,5 +1,8 @@
 ﻿Add-Type -AssemblyName System.Drawing
-$outDir = 'd:\AI游戏\投篮PK\src\web\assets'
+$projectDir = Split-Path -Parent $PSScriptRoot
+$outDir = Join-Path $projectDir 'src/web/assets'
+$source = Join-Path $projectDir 'assets_ref/粉色独眼角色·蓄力压扁序列（6帧）.png'
+if (-not (Test-Path -LiteralPath $source -PathType Leaf)) { throw "找不到源图 $source" }
 New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 
 # 使用 BFS 连通区域过滤，精准提取每帧主体+紧邻小装饰，彻底避免相邻格串帧
@@ -23,7 +26,7 @@ function Get-CleanCellBounds([System.Drawing.Bitmap]$bmp, [int]$x0, [int]$y0, [i
   return New-Object System.Drawing.Rectangle($minX, $minY, ($maxX - $minX + 1), ($maxY - $minY + 1))
 }
 
-$octoSrc = [System.Drawing.Bitmap]::FromFile('d:\AI游戏\投篮PK\assets_ref\粉色独眼角色·蓄力压扁序列（6帧）.png')
+$octoSrc = [System.Drawing.Bitmap]::FromFile($source)
 $W = $octoSrc.Width
 $H = $octoSrc.Height
 
@@ -93,37 +96,9 @@ for ($i = 0; $i -lt 6; $i++) {
 $g.Dispose()
 $sheetP1.Save((Join-Path $outDir 'octo_p1.png'), [System.Drawing.Imaging.ImageFormat]::Png)
 
-# 生成 P2 紫色章鱼
-$sheetP2 = New-Object System.Drawing.Bitmap(($frameSize * 6), $frameSize)
-for ($y = 0; $y -lt $frameSize; $y++) {
-  for ($x = 0; $x -lt ($frameSize * 6); $x++) {
-    $c = $sheetP1.GetPixel($x, $y)
-    if ($c.A -gt 10) {
-      if ($c.R -gt 140 -and ($c.R - $c.G) -gt 40 -and $c.B -gt 70) {
-        $nr = [Math]::Min(255, [int]($c.R * 0.58 + 25))
-        $ng = [Math]::Min(255, [int]($c.G * 0.72 + 15))
-        $nb = [Math]::Min(255, [int]($c.R * 0.96 + 8))
-        $sheetP2.SetPixel($x, $y, [System.Drawing.Color]::FromArgb($c.A, $nr, $ng, $nb))
-      } elseif ($c.G -gt 160 -and $c.B -gt 160 -and $c.R -lt 135) {
-        $nr = [Math]::Min(255, [int]($c.G * 0.78))
-        $ng = [Math]::Min(255, [int]($c.G * 1.0))
-        $nb = [Math]::Min(255, [int]($c.B * 0.35))
-        $sheetP2.SetPixel($x, $y, [System.Drawing.Color]::FromArgb($c.A, $nr, $ng, $nb))
-      } else {
-        $sheetP2.SetPixel($x, $y, $c)
-      }
-    }
-  }
-}
-$sheetP2.Save((Join-Path $outDir 'octo_p2.png'), [System.Drawing.Imaging.ImageFormat]::Png)
-
 $av1 = $sheetP1.Clone((New-Object System.Drawing.Rectangle(0, 0, $frameSize, $frameSize)), $sheetP1.PixelFormat)
 $av1.Save((Join-Path $outDir 'octo_p1_idle.png'), [System.Drawing.Imaging.ImageFormat]::Png)
-$av2 = $sheetP2.Clone((New-Object System.Drawing.Rectangle(0, 0, $frameSize, $frameSize)), $sheetP2.PixelFormat)
-$av2.Save((Join-Path $outDir 'octo_p2_idle.png'), [System.Drawing.Imaging.ImageFormat]::Png)
-$avSquash = $sheetP1.Clone((New-Object System.Drawing.Rectangle(($frameSize * 3), 0, $frameSize, $frameSize)), $sheetP1.PixelFormat)
-$avSquash.Save((Join-Path $outDir 'octo_p1_squash.png'), [System.Drawing.Imaging.ImageFormat]::Png)
 
-$av1.Dispose(); $av2.Dispose(); $avSquash.Dispose()
-$octoSrc.Dispose(); $sheetP1.Dispose(); $sheetP2.Dispose()
+$av1.Dispose()
+$octoSrc.Dispose(); $sheetP1.Dispose()
 Write-Output "SplitY=$splitY TopX=($topX1,$topX2) BotX=($botX1,$botX2)"

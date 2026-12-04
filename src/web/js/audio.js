@@ -6,7 +6,7 @@ class AudioManager {
     this.ctx = null;
     this.enabled = true;
     this.vibrateEnabled = true;
-    this.chargeNodes = { p1: null, p2: null };
+    this.chargeNode = null;
   }
 
   unlock() {
@@ -21,10 +21,7 @@ class AudioManager {
 
   setEnabled(flag) {
     this.enabled = !!flag;
-    if (!this.enabled) {
-      this.stopCharge('p1');
-      this.stopCharge('p2');
-    }
+    if (!this.enabled) this.stopCharge();
   }
 
   vibrate(ms) {
@@ -34,28 +31,28 @@ class AudioManager {
   }
 
   // 按住蓄力：实时升调柔和合成音，盲听也能感知蓄力力度
-  startCharge(side) {
+  startCharge() {
     if (!this.enabled) return;
     this.unlock();
     if (!this.ctx) return;
-    this.stopCharge(side);
+    this.stopCharge();
 
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = 'triangle';
-    osc.frequency.setValueAtTime(side === 'p1' ? 210 : 240, now);
-    osc.frequency.exponentialRampToValueAtTime(side === 'p1' ? 620 : 680, now + 0.88);
+    osc.frequency.setValueAtTime(210, now);
+    osc.frequency.exponentialRampToValueAtTime(620, now + 0.88);
     gain.gain.setValueAtTime(0.001, now);
     gain.gain.linearRampToValueAtTime(0.08, now + 0.06);
     osc.connect(gain);
     gain.connect(this.ctx.destination);
     osc.start(now);
-    this.chargeNodes[side] = { osc, gain };
+    this.chargeNode = { osc, gain };
   }
 
-  stopCharge(side) {
-    const node = this.chargeNodes[side];
+  stopCharge() {
+    const node = this.chargeNode;
     if (!node || !this.ctx) return;
     try {
       const now = this.ctx.currentTime;
@@ -63,7 +60,7 @@ class AudioManager {
       node.gain.gain.setTargetAtTime(0.0001, now, 0.02);
       node.osc.stop(now + 0.06);
     } catch {}
-    this.chargeNodes[side] = null;
+    this.chargeNode = null;
   }
 
   playShoot(charge = 0.5) {
@@ -123,23 +120,6 @@ class AudioManager {
     osc.stop(now + 0.15);
   }
 
-  playClash() {
-    if (!this.enabled || !this.ctx) return;
-    this.vibrate(18);
-    const now = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = 'square';
-    osc.frequency.setValueAtTime(420, now);
-    osc.frequency.exponentialRampToValueAtTime(180, now + 0.09);
-    gain.gain.setValueAtTime(0.11, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
-    osc.connect(gain);
-    gain.connect(this.ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.11);
-  }
-
   playPop() {
     if (!this.enabled || !this.ctx) return;
     this.vibrate(20);
@@ -177,24 +157,6 @@ class AudioManager {
       gain.connect(this.ctx.destination);
       osc.start(t);
       osc.stop(t + 0.34);
-    });
-  }
-
-  playTrophyDing() {
-    if (!this.enabled || !this.ctx) return;
-    const now = this.ctx.currentTime;
-    [880, 1318.5].forEach((freq, i) => {
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      osc.type = 'sine';
-      const t = now + i * 0.08;
-      osc.frequency.setValueAtTime(freq, t);
-      gain.gain.setValueAtTime(0.15, t);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.38);
-      osc.connect(gain);
-      gain.connect(this.ctx.destination);
-      osc.start(t);
-      osc.stop(t + 0.4);
     });
   }
 

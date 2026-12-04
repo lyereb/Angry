@@ -1,4 +1,5 @@
-// 用实际物理规则验收关卡、近身净空、障碍物丰富度、动态机关/上下移动篮筐、两边对称与操作窗口。
+// 验证 P1 进球路线、松手窗口、机关与场地净空。
+import assert from 'node:assert/strict';
 import {
   BALL_RADIUS, CHARGE_DURATION, FIXED_DT, MAX_FLIGHT_TIME, MIN_INPUT_CHARGE, RESPAWN_DELAY, WORLD_WIDTH
 } from '../src/shared/constants.js';
@@ -6,7 +7,6 @@ import { LEVELS } from '../src/shared/levels.js';
 import { PhysicsWorld } from '../src/shared/physics.js';
 
 const STRICT = process.argv.includes('--strict');
-const SIDES = ['p1', 'p2'];
 const TRIALS = 200;
 const MAX_ATTEMPTS = 100;
 const MAX_SHOT_STEPS = Math.ceil((MAX_FLIGHT_TIME + RESPAWN_DELAY) / FIXED_DT) + 2;
@@ -22,9 +22,9 @@ const REAL_RELEASES = [
   ...Array.from({ length: CHARGE_STEPS - FIRST_FULL_STEP + 1 }, (_, i) => ({ steps: FIRST_FULL_STEP + i }))
 ];
 
-// 玩家近身净空红线：绝不在 P1/P2 面前或贴头放任何障碍物
+// P1 近身净空要求
 const SPAWN_BALL_CLEARANCE = 160;   // 实体障碍外包络到出手球心的最小距离
-const FRONT_ZONE_X = 175;           // 玩家身前贴脸净空宽度（P1: x < 175, P2: x > 545）
+const FRONT_ZONE_X = 175;           // 玩家身前贴脸净空宽度（x < 175）
 const FRONT_ZONE_TOP_OFFSET = 220;  // 玩家身前贴脸净空高度（spawnY - 220 以下）
 const MIN_NON_PLATFORM_ELEMENTS = 6; // 每关至少 6 个非平台场景元素，保证构图饱满
 
@@ -108,18 +108,19 @@ function motionPhases(level) {
   return frames ? Array.from({ length: 12 }, (_, i) => Math.floor(i * frames / 12)) : [0];
 }
 
-function shoot(world, side, { steps, charge }, track = false) {
-  const player = world.players[side];
-  world.startCharge(side);
+function shoot(world, { steps, charge }, track = false) {
+  const player = world.player;
+  assert.ok(world.startCharge());
   for (let i = 0; i < steps; i++) world.step();
-  world.releaseShoot(side, charge ?? Math.max(MIN_INPUT_CHARGE, player.charge));
+  // 名义出手扫描使用精确比例。实际档始终通过正常蓄力路径投篮。
+  if (charge !== undefined) player.charge = charge;
+  assert.ok(world.releaseShoot());
   const actions = new Set();
   const contacts = new Set();
   for (let i = 0; i < MAX_SHOT_STEPS; i++) {
     world.step();
     if (track) {
       for (const event of world.consumeEvents()) {
-        if (event.side !== side) continue;
         if (event.type === 'balloon_pop') {
           actions.add(event.type);
           contacts.add(event.elementId);
@@ -141,18 +142,21 @@ function shoot(world, side, { steps, charge }, track = false) {
         }
       }
     }
-    if (world.roundEnded) return { goal: world.winningHoopId, actions, contacts };
-    if (player.ball.state === 'ready') return { goal: null, actions, contacts };
+    if (world.roundEnded) return { goal: true, actions, contacts };
+    if (player.ball.state === 'ready') return { goal: false, actions, contacts };
   }
   throw new Error('第 ' + world.level.id + ' 关投球后未及时回球');
 }
 
-function scan(level, side, phases, releases, track = true, preparation = null) {
+function scan(level, phases, releases, track = true, preparation = null) {
   const batches = phases.map((phase) => releases.map((release) => {
     const world = new PhysicsWorld(level.id);
-    if (preparation) shoot(world, side, preparation);
+    if (preparation) {
+      for (let i = 0; i < preparation.phase; i++) world.step();
+      shoot(world, preparation.release);
+    }
     for (let i = 0; i < phase; i++) world.step();
-    return { ...shoot(world, side, release, track), release };
+    return { ...shoot(world, release, track), release, phase };
   }));
   const entries = batches.flat();
   const hits = entries.filter((shot) => shot.goal);
@@ -174,30 +178,31 @@ function scan(level, side, phases, releases, track = true, preparation = null) {
   };
 }
 
-function unlockedRoutes(level, side, openings) {
+function unlockedRoutes(level, openings) {
   const seen = new Set();
   const paths = [];
-  for (const { release } of openings) {
+  for (const { release, phase } of openings) {
     const world = new PhysicsWorld(level.id);
-    shoot(world, side, release);
+    for (let i = 0; i < phase; i++) world.step();
+    shoot(world, release);
     const broken = world.elements.filter((el) => !el.alive).map((el) => el.uid).join(',');
     if (!broken || seen.has(broken)) continue;
     seen.add(broken);
-    paths.push(...scan(level, side, [0], REAL_RELEASES, true, release).hits);
+    paths.push(...scan(level, [0], REAL_RELEASES, true, { release, phase }).hits);
   }
   return paths;
 }
 
-function trials(levelId, side, releases) {
+function trials(levelId, releases) {
   let seed = 1729 + levelId;
   let attempts = 0;
   let unfinished = 0;
   for (let i = 0; i < TRIALS; i++) {
     const world = new PhysicsWorld(levelId);
-    const player = world.players[side];
+    const player = world.player;
     while (!world.roundEnded && player.shotsCount < MAX_ATTEMPTS) {
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-      shoot(world, side, releases[Math.floor(seed / 2 ** 32 * releases.length)]);
+      shoot(world, releases[Math.floor(seed / 2 ** 32 * releases.length)]);
       world.consumeEvents();
     }
     attempts += player.shotsCount;
@@ -224,8 +229,8 @@ function verifyGeometry(level, failures) {
   if (hoop && hoop.width !== LEVELS[0].hoops[0]?.width) {
     failures.push('#' + level.id + ' 的篮筐宽度需与其他关相同');
   }
-  if (level.spawns.p1.x > 100 || level.spawns.p2.x < WORLD_WIDTH - 100) {
-    failures.push('#' + level.id + ' 的玩家应站在场地外侧');
+  if (level.spawn.x < 0 || level.spawn.x > 100) {
+    failures.push('#' + level.id + ' 的 P1 应站在场地左侧');
   }
   if (level.elements.some((el) => el.type === 'portal')) {
     failures.push('#' + level.id + ' 仍有传送门');
@@ -236,9 +241,8 @@ function verifyGeometry(level, failures) {
     failures.push(`#${level.id} 障碍物数量偏少（当前 ${nonPlatforms.length} < ${MIN_NON_PLATFORM_ELEMENTS}）`);
   }
 
-  // 检查 P1 / P2 近身净空（球出手点 + 角色前方扇区绝对不准贴脸放障碍）
-  const p1Ball = { x: level.spawns.p1.x + 18, y: level.spawns.p1.y - 84 };
-  const p2Ball = { x: level.spawns.p2.x - 18, y: level.spawns.p2.y - 84 };
+  // 检查 P1 出手点与角色身前的净空
+  const p1Ball = { x: level.spawn.x + 18, y: level.spawn.y - 84 };
   const hoopDy = Math.abs(hoop?.motion?.dy || 0);
   const hoopBox = hoop
     ? {
@@ -254,15 +258,13 @@ function verifyGeometry(level, failures) {
     const box = elementSweptBounds(el);
     if (SOLID_TYPES.has(el.type)) {
       const d1 = distPointToBox(p1Ball.x, p1Ball.y, box);
-      const d2 = distPointToBox(p2Ball.x, p2Ball.y, box);
-      if (d1 < SPAWN_BALL_CLEARANCE || d2 < SPAWN_BALL_CLEARANCE) {
+      if (d1 < SPAWN_BALL_CLEARANCE) {
         failures.push(
-          `#${level.id} 障碍物(${el.type}@${Math.round(el.x)},${Math.round(el.y)}) 距玩家出手点过近 (${Math.round(Math.min(d1, d2))}px < ${SPAWN_BALL_CLEARANCE}px)`
+          `#${level.id} 障碍物(${el.type}@${Math.round(el.x)},${Math.round(el.y)}) 距玩家出手点过近 (${Math.round(d1)}px < ${SPAWN_BALL_CLEARANCE}px)`
         );
       }
-      const inP1Front = box.minX < FRONT_ZONE_X && box.maxY > level.spawns.p1.y - FRONT_ZONE_TOP_OFFSET;
-      const inP2Front = box.maxX > WORLD_WIDTH - FRONT_ZONE_X && box.maxY > level.spawns.p2.y - FRONT_ZONE_TOP_OFFSET;
-      if (inP1Front || inP2Front) {
+      const inP1Front = box.minX < FRONT_ZONE_X && box.maxY > level.spawn.y - FRONT_ZONE_TOP_OFFSET;
+      if (inP1Front) {
         failures.push(
           `#${level.id} 障碍物(${el.type}@${Math.round(el.x)},${Math.round(el.y)}) 挡在玩家近身面前`
         );
@@ -274,7 +276,7 @@ function verifyGeometry(level, failures) {
       }
       solidBoxes.push({ el, box });
     } else if (el.type === 'wind') {
-      if (distPointToBox(p1Ball.x, p1Ball.y, box) < BALL_RADIUS + 20 || distPointToBox(p2Ball.x, p2Ball.y, box) < BALL_RADIUS + 20) {
+      if (distPointToBox(p1Ball.x, p1Ball.y, box) < BALL_RADIUS + 20) {
         failures.push(`#${level.id} 风场覆盖到了玩家出手位置`);
       }
     }
@@ -301,9 +303,20 @@ function verifyGeometry(level, failures) {
   };
 }
 
+assert.deepEqual(LEVELS.map(level => level.id), Array.from({ length: 40 }, (_, i) => i + 1));
+const first = new PhysicsWorld();
+assert.ok(first.player.x < first.hoops[0].x, 'P1 应从篮筐左侧出手');
+assert.equal(first.releaseShoot(), false);
+assert.ok(first.startCharge());
+first.step();
+first.cancelCharge();
+assert.equal(first.releaseShoot(), false, '取消蓄力时不应投篮');
+assert.equal(first.player.ball.state, 'ready');
+
 const failures = [];
 const only = process.argv.filter((arg) => /^\d+$/.test(arg)).map(Number);
 const levels = only.length ? LEVELS.filter((level) => only.includes(level.id)) : LEVELS;
+assert.ok(levels.length > 0, '需指定有效关卡编号');
 let ricochetLevels = 0;
 let chainLevels = 0;
 let movingObstacleLevels = 0;
@@ -319,54 +332,33 @@ for (const level of levels) {
 
   const phases = motionPhases(level);
   const destructible = level.elements.some((el) => el.type === 'balloon' && (el.hp ?? 99) < 50);
-  const stateful = phases.length > 1 || destructible;
-  let sidesWithRebounds = 0;
-  let sidesWithChains = 0;
-  const summaries = [];
-  const sideHits = {};
+  const label = '#' + level.id + ' P1';
+  const opening = scan(level, phases, OPENING_RELEASES, false);
+  const real = scan(level, phases, REAL_RELEASES);
+  const sampled = destructible ? trials(level.id, REAL_RELEASES) : real;
+  const nominal = destructible ? trials(level.id, OPENING_RELEASES) : opening;
 
-  for (const side of SIDES) {
-    const label = '#' + level.id + ' ' + side.toUpperCase();
-    const opening = scan(level, side, phases, OPENING_RELEASES, false);
-    const real = scan(level, side, phases, REAL_RELEASES);
-    sideHits[side] = real.hits.length;
-    const sampled = destructible ? trials(level.id, side, REAL_RELEASES) : real;
-    const nominal = destructible ? trials(level.id, side, OPENING_RELEASES) : opening;
-
-    // 更友好但仍有挑战性的命中窗：期望 4.0 ~ 8.5 球，连续可进窗 >= 4 帧（≥67ms），动态关任意相位 >= 2 帧
-    for (const [name, result] of [['96 档', nominal], ['实际档', sampled]]) {
-      if (result.attempts < 4.0 || result.attempts > 8.5 || result.unfinished) {
-        failures.push(label + ' ' + name + ' 未达 4.0–8.5 球（' + result.attempts.toFixed(2) + '）');
-      }
+  // 更友好但仍有挑战性的命中窗：期望 4.0 ~ 8.5 球，连续可进窗 >= 4 帧（≥67ms），动态关任意相位 >= 2 帧
+  for (const [name, result] of [['96 档', nominal], ['实际档', sampled]]) {
+    if (result.attempts < 4.0 || result.attempts > 8.5 || result.unfinished) {
+      failures.push(label + ' ' + name + ' 未达 4.0–8.5 球（' + result.attempts.toFixed(2) + '）');
     }
-    const maxRun = Math.max(...real.longestRuns);
-    const minRun = Math.min(...real.longestRuns);
-    if (maxRun < 4 || minRun < 2) {
-      failures.push(`${label} 连续出手窗口不足（min=${minRun}, max=${maxRun}，要求 min>=2 且 max>=4）`);
-    }
-
-    if (destructible) {
-      const unlocked = unlockedRoutes(level, side, real.openings);
-      if (!real.hits.length && !unlocked.length) {
-        failures.push(label + ' 缺少开局或破气球后的进球路线');
-      }
-    }
-
-    if (real.hits.length && real.hits.filter((hit) => hit.contacts.size > 0).length >= real.hits.length / 2) {
-      sidesWithRebounds++;
-    }
-    if (real.hits.some((hit) => hit.contacts.size > 1)) sidesWithChains++;
-    total += sampled.attempts;
-    summaries.push(
-      `${side.toUpperCase()} ${nominal.attempts.toFixed(2)}/${sampled.attempts.toFixed(2)} 串${minRun}–${maxRun}`
-    );
+  }
+  const maxRun = Math.max(...real.longestRuns);
+  const minRun = Math.min(...real.longestRuns);
+  if (maxRun < 4 || minRun < 2) {
+    failures.push(`${label} 连续出手窗口不足（min=${minRun}, max=${maxRun}，要求 min>=2 且 max>=4）`);
   }
 
-  if (sideHits.p1 !== sideHits.p2) {
-    failures.push(`#${level.id} 左右不对称（P1 hits=${sideHits.p1}, P2 hits=${sideHits.p2}）`);
+  if (!real.hits.length && (!destructible || !unlockedRoutes(level, real.openings).length)) {
+    failures.push(label + ' 缺少可达的进球路线');
   }
-  if (sidesWithRebounds === SIDES.length) ricochetLevels++;
-  if (sidesWithChains === SIDES.length) chainLevels++;
+
+  if (real.hits.length && real.hits.filter((hit) => hit.contacts.size > 0).length >= real.hits.length / 2) {
+    ricochetLevels++;
+  }
+  if (real.hits.some((hit) => hit.contacts.size > 1)) chainLevels++;
+  total += sampled.attempts;
 
   const tags = [
     `障${geom.nonPlatformCount}`,
@@ -375,7 +367,7 @@ for (const level of levels) {
   ].filter(Boolean).join(',');
 
   console.log(
-    `${String(level.id).padStart(2, '0')} ${level.name.padEnd(5, '　')} [${tags.padEnd(9, ' ')}] | ${summaries.join(' | ')}`
+    `${String(level.id).padStart(2, '0')} ${level.name.padEnd(5, '　')} [${tags.padEnd(9, ' ')}] | ${nominal.attempts.toFixed(2)} / ${sampled.attempts.toFixed(2)} 串${minRun}–${maxRun}`
   );
 }
 
@@ -398,7 +390,8 @@ if (!only.length) {
 }
 
 console.log(
-  `汇总 | 实际档平均 ${(total / (levels.length * SIDES.length)).toFixed(2)} 球 | 反弹关 ${ricochetLevels}/${levels.length} | 多机关连弹 ${chainLevels}/${levels.length} | 移动障碍 ${movingObstacleLevels}/${levels.length} | 上下移动篮筐 ${movingHoopLevels}/${levels.length} | 高/中/低篮 ${[heights.high, heights.mid, heights.low].join('/')}`
+  `汇总 | 实际档平均 ${(total / (levels.length)).toFixed(2)} 球 | 反弹关 ${ricochetLevels}/${levels.length} | 多机关连弹 ${chainLevels}/${levels.length} | 移动障碍 ${movingObstacleLevels}/${levels.length} | 上下移动篮筐 ${movingHoopLevels}/${levels.length} | 高/中/低篮 ${[heights.high, heights.mid, heights.low].join('/')}`
 );
 for (const failure of failures) console.log('! ' + failure);
 if (failures.length && STRICT) process.exitCode = 1;
+else if (!failures.length) console.log('P1 已验证 ' + levels.length + ' 关均可进球');

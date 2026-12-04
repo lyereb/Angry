@@ -53,7 +53,6 @@ export class GameRenderer {
     this.flashAlpha = 0;
     this.goalAnimTimer = 0;
     this.goalPos = { x: 360, y: 640 };
-    this.goalWinner = null;
     this.particles = [];
     this.bgTime = 0;
 
@@ -65,9 +64,7 @@ export class GameRenderer {
   async loadAssets(onProgress) {
     const manifest = {
       octoP1: './assets/octo_p1.png',
-      octoP2: './assets/octo_p2.png',
-      ballP1: './assets/ball_p1.png',
-      ballP2: './assets/ball_p2.png'
+      ballP1: './assets/ball_p1.png'
     };
     const entries = Object.entries(manifest);
     let done = 0;
@@ -115,7 +112,6 @@ export class GameRenderer {
     this.shakeTimer = 0;
     this.flashAlpha = 0;
     this.goalAnimTimer = 0;
-    this.goalWinner = null;
   }
 
   // 根据物理世界事件触发粒子与视觉反馈
@@ -125,20 +121,15 @@ export class GameRenderer {
         const spring = ev.kind === 'spring';
         this._spawnSparks(ev.x, ev.y, spring ? '#FFD45A' : ev.kind === 'bouncy' ? TEAL : CREAM, spring ? 10 : 6);
         if (ev.kind === 'bouncy') this._shake(0.08, 4);
-      } else if (ev.type === 'ball_clash') {
-        this._spawnSparks(ev.x, ev.y, '#FFE55C', 12);
-        this._shake(0.11, 6);
       } else if (ev.type === 'balloon_pop') {
         this._spawnBurst(ev.x, ev.y, ['#FF7A3D', '#FFB84D', '#FFF9EE', TEAL], 22);
         this._shake(0.14, 7);
       } else if (ev.type === 'ball_destroy') {
-        const col = ev.side === 'p1' ? '#3B9EFF' : '#35E27C';
-        this._spawnBurst(ev.x, ev.y, [col, CREAM, CORAL], 12);
+        this._spawnBurst(ev.x, ev.y, ['#3B9EFF', CREAM, CORAL], 12);
       } else if (ev.type === 'goal') {
         this.goalAnimTimer = 1.6;
         this.goalPos = { x: ev.x, y: ev.y };
-        this.goalWinner = ev.winner;
-        this.flashAlpha = 0.55;
+            this.flashAlpha = 0.55;
         this._shake(0.22, 10);
         // 满屏彩色纸屑礼花 + 三颗冲天星星
         this._spawnConfetti(ev.x, ev.y - 30, 56);
@@ -208,7 +199,7 @@ export class GameRenderer {
     }
   }
 
-  render(world, dt, opts = {}) {
+  render(world, dt) {
     this.bgTime += dt;
     if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - dt);
     if (this.flashAlpha > 0) this.flashAlpha = Math.max(0, this.flashAlpha - dt * 1.9);
@@ -290,16 +281,9 @@ export class GameRenderer {
       this._drawHoopBack(ctx, hoop);
     }
 
-    // 6. 绘制角色（官方 6 帧压扁精灵）与头顶提示
-    const activeSides = opts.soloSide ? [opts.soloSide] : ['p1', 'p2'];
-    for (const side of activeSides) {
-      this._drawCharacter(ctx, world.players[side], opts.mySide === side);
-    }
-
-    // 7. 绘制篮球与动态光晕拖尾
-    for (const side of activeSides) {
-      this._drawBall(ctx, world.players[side]);
-    }
+    // 6–7. 绘制 P1 与篮球
+    this._drawCharacter(ctx, world.player);
+    this._drawBall(ctx, world.player);
 
     // 8. 绘制篮筐前层白网（遮挡球体穿过篮网，立体刷网感！）
     for (const hoop of world.hoops) {
@@ -952,7 +936,7 @@ export class GameRenderer {
   }
 
   // ==================== 官方 6 帧压扁独眼章鱼角色 ====================
-  _drawCharacter(ctx, p, isYou) {
+  _drawCharacter(ctx, p) {
     ctx.save();
     ctx.translate(p.x, p.y);
 
@@ -978,16 +962,15 @@ export class GameRenderer {
       scaleY = 1 + k * 0.22;
       jumpY = -k * 10;
     }
-    if (this.goalAnimTimer > 0 && this.goalWinner === p.side) {
+    if (this.goalAnimTimer > 0) {
       jumpY = -Math.abs(Math.sin(this.goalAnimTimer * 12)) * 28;
     }
 
-    const shootAngle = getLaunchAngle(p.side, p.charge);
-    const facing = p.side === 'p1' ? 1 : -1;
+    const shootAngle = getLaunchAngle(p.charge);
     ctx.translate(0, jumpY);
-    ctx.scale(facing * scaleX, scaleY);
+    ctx.scale(scaleX, scaleY);
 
-    const sprite = p.side === 'p1' ? this.sprites.octoP1 : this.sprites.octoP2;
+    const sprite = this.sprites.octoP1;
     const drawSize = 112;
     if (sprite) {
       const fw = sprite.width / 6;
@@ -999,7 +982,7 @@ export class GameRenderer {
       );
     } else {
       // 兜底矢量角色
-      ctx.fillStyle = p.side === 'p1' ? '#FF5C8D' : '#9B5CFF';
+      ctx.fillStyle = '#FF5C8D';
       ctx.beginPath();
       ctx.arc(0, -36, 36, 0, Math.PI * 2);
       ctx.fill();
@@ -1009,16 +992,16 @@ export class GameRenderer {
     }
     ctx.restore();
 
-    // 角色上方简洁标识（P1/P2 或 YOU）+ 蓄力时的弧形力度光环
+    // 角色上方简洁标识 P1 + 蓄力时的弧形力度光环
     ctx.save();
     ctx.translate(p.x, p.y - 122);
-    const label = isYou ? 'YOU' : p.side.toUpperCase();
+    const label = 'P1';
     ctx.font = '900 18px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.lineWidth = 5;
     ctx.strokeStyle = INK;
     ctx.strokeText(label, 0, 0);
-    ctx.fillStyle = isYou ? '#FFDA47' : CREAM;
+    ctx.fillStyle = '#FFDA47';
     ctx.fillText(label, 0, 0);
     ctx.restore();
 
@@ -1055,7 +1038,7 @@ export class GameRenderer {
 
     // 飞行动态拖尾（还原官方蓝色/绿色叠影光尾）
     if (b.state === 'flying' && b.trail.length > 1) {
-      const trailColor = p.side === 'p1' ? '59, 158, 255' : '46, 224, 122';
+      const trailColor = '59, 158, 255';
       for (let i = 0; i < b.trail.length; i++) {
         const t = i / b.trail.length;
         const pt = b.trail[i];
@@ -1074,12 +1057,12 @@ export class GameRenderer {
     }
     ctx.rotate(b.angle);
 
-    const sprite = p.side === 'p1' ? this.sprites.ballP1 : this.sprites.ballP2;
+    const sprite = this.sprites.ballP1;
     const d = BALL_RADIUS * 2.08;
     if (sprite) {
       ctx.drawImage(sprite, -d * 0.5, -d * 0.5, d, d);
     } else {
-      ctx.fillStyle = p.side === 'p1' ? '#3B9EFF' : '#2EE07A';
+      ctx.fillStyle = '#3B9EFF';
       ctx.beginPath();
       ctx.arc(0, 0, BALL_RADIUS, 0, Math.PI * 2);
       ctx.fill();

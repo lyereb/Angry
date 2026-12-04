@@ -34,7 +34,7 @@ function resolveFile(reqUrl) {
     sub = sub.slice('shared/'.length);
   }
   const full = path.resolve(base, sub);
-  if (!full.startsWith(base)) return null;
+  if (!full.startsWith(base + path.sep)) return null;
   return full;
 }
 
@@ -54,9 +54,5 @@ const server = http.createServer((req, res) => {
 
 server.listen(PORT, HOST, () => {
   const base = `http://${HOST}:${PORT}`;
-  console.log(`[ANGRY OCTO · WhackGameSDK 本地静态预览] ${base}`);
-  console.log(`  双窗口联调 P1: ${base}/?sdk_mock=1&slot=0`);
-  console.log(`  双窗口联调 P2: ${base}/?sdk_mock=1&slot=1`);
-  console.log(`  单窗口快测   : ${base}/?sdk_mock=1`);
-  console.log(`  结算页预览   : ${base}/?settlement=finished`);
+  console.log(`[ANGRY OCTO · 单人闯关预览] ${base}`);
 });

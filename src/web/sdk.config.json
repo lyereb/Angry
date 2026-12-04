@@ -1,6 +1,7 @@
 {
   "gameId": "angry-octo",
-  "version": "1.04",
+  "version": "1.09",
+  "orientation": "portrait",
   "title": "愤怒的章鱼",
   "lobby": {
     "mode": "duel",

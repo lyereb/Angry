@@ -1,7 +1,7 @@
 import { createGameIcon } from "./duel-brand.js";
 import { normalizeLobbyState } from "./duel-state.js";
 
-export function createDuelLobby(element, title, options, dispatch, showToast) {
+export function createDuelLobby(element, title, options, dispatch, showToast, canDisbandRoom) {
   function activate(control, action) {
     const reason = control.dataset.unavailableReason;
     if (reason) showToast?.(reason);
@@ -143,10 +143,10 @@ export function createDuelLobby(element, title, options, dispatch, showToast) {
   }
 
   const exitConfirm = element("dialog", "whack-duel-notice-dialog whack-duel-confirm-dialog");
-  exitConfirm.setAttribute("aria-label", "确认关闭游戏");
   const exitContent = element("div", "whack-duel-started-content whack-duel-confirm-content");
-  const exitHeading = element("h2", null, "确认关闭游戏？");
-  const exitMessage = element("p", "whack-duel-confirm-message", "确定要退出当前游戏吗？");
+  const exitHeading = element("h2");
+  const exitMessage = element("p", "whack-duel-confirm-message");
+  let confirmDisband = false;
   const exitActions = element("div", "whack-duel-confirm-actions");
   const exitCancel = element("button", "whack-duel-cta whack-duel-confirm-cancel", "取消");
   exitCancel.type = "button";
@@ -155,7 +155,7 @@ export function createDuelLobby(element, title, options, dispatch, showToast) {
   exitOk.type = "button";
   exitOk.addEventListener("click", () => {
     exitConfirm.close();
-    dispatch({ type: "exit" });
+    dispatch(confirmDisband ? { type: "exit", disband: true } : { type: "exit" });
   });
   exitConfirm.addEventListener("click", (event) => {
     if (event.target !== exitConfirm) return;
@@ -169,10 +169,13 @@ export function createDuelLobby(element, title, options, dispatch, showToast) {
   exitConfirm.append(exitContent);
 
   function openExitConfirm() {
+    confirmDisband = Boolean(canDisbandRoom?.());
+    const label = confirmDisband ? "是否解散房间" : "是否退出游戏";
+    exitHeading.textContent = label;
+    exitConfirm.setAttribute("aria-label", label);
     const willCancelApply = communityRoom && !state.isHost && state.ready && state.canReady && !state.inProgress;
-    exitMessage.textContent = willCancelApply
-      ? "退出前将自动取消报名，确定要关闭游戏吗？"
-      : "确定要退出当前游戏吗？";
+    exitMessage.hidden = !willCancelApply;
+    exitMessage.textContent = willCancelApply ? "退出前将自动取消报名" : "";
     if (exitConfirm.isConnected !== false && !exitConfirm.open) exitConfirm.showModal?.();
   }
 

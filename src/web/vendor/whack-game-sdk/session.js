@@ -1,14 +1,15 @@
 import { normalizeLobbyState, normalizeSettlement } from "./duel-state.js";
 import {
   applyCommunityRoom, applyRoomApplyEvent, applyRoomUnapplyEvent, communityLobbyState,
-  communitySettlementFromResult, fetchCommunityRoom, matchesCommunityRoomEvent, resolveCommunityWsUrl,
+  communitySettlementFromResult, endCommunityRoom, fetchCommunityRoom, matchesCommunityRoomEvent, resolveCommunityWsUrl,
   primaryResultRule, resultRuleUnit, RoomConnectionError, RoomNotFoundError, startCommunityRoom, submitCommunityResult,
 } from "./community-room.js";
 import { createCommunityWimClient } from "./community-wim.js";
 
 const controls = new Set(["game.join", "round.start", "round.finish", "round.forceEnd", "round.result"]);
 const hasId = (value) => typeof value === "string" && value.trim().length > 0;
-const isReleasedRoomStatus = (status) => status === 254 || status === 255;
+const disbandedRoomStatus = 255;
+const isReleasedRoomStatus = (status) => status === 254 || status === disbandedRoomStatus;
 const releasedRoomLabel = "房间已经被释放";
 
 function validResult(payload) {
@@ -23,7 +24,7 @@ function validResult(payload) {
 
 export function createSession({
   gameId, game, transport, view, lobby = {}, settlement = {}, appUser, onAppUser, onGuestRequired, onMessage, onError,
-  room, roomWsUrl, startupError, webSocketImpl, trafficLog, countdownSeconds = 3, countdownStepMs = 1000,
+  room, roomWsUrl, startupError, webSocketImpl, trafficLog, notifyRoomDissolved, countdownSeconds = 3, countdownStepMs = 1000,
 }) {
   const startedRounds = new Set();
   let phase = "idle";
@@ -33,6 +34,7 @@ export function createSession({
   let lobbyState = normalizeLobbyState({ players: [null, null], isHost: !room });
   let roomInfo = null;
   let roomRequest;
+  let roomEndRequest;
   let disconnectedRoomCheck;
   let scoreRequest;
   let roomAuthToken = null;
@@ -53,7 +55,9 @@ export function createSession({
 
   function applyRoomInfo(info, playerId) {
     if (roomInfo?.status >= 3 && info.status < roomInfo.status) return;
-    updateLobby(communityLobbyState(info, playerId));
+    const state = communityLobbyState(info, playerId);
+    updateLobby(state);
+    view.setDebugRoomRole?.(info.creator == null ? null : state.isHost);
     view.updateRoomBranding?.({
       title: typeof info.game_info?.game_name === "string" ? info.game_info.game_name : undefined,
       iconUrl: typeof info.game_info?.game_icon === "string" ? info.game_info.game_icon : undefined,
@@ -143,6 +147,10 @@ export function createSession({
       return;
     }
     if (event === "whackgroup:game_pk_result") {
+      if (data?.status === disbandedRoomStatus) {
+        handleCommunityRoomReleased(disbandedRoomStatus);
+        return;
+      }
       if (!Number.isInteger(data?.status) || !Array.isArray(data.players) ||
           (data.winner_user_ids != null && !Array.isArray(data.winner_user_ids))) return;
       communityResultReceived = true;
@@ -176,13 +184,14 @@ export function createSession({
 
   function handleCommunityRoomReleased(status = 254) {
     if (phase === "destroyed" || roomReleased) return;
+    const disbandPending = pendingLobbyAction?.disband;
     roomReleased = true;
     roomRequest?.abort();
     disconnectedRoomCheck?.abort();
     if (!transport) view.setConnection("closed", false);
     wimClient?.disconnect();
     trafficLog?.write(releasedRoomLabel, { room_id: room.chatRoomId, status });
-    clearLobbyAction();
+    if (!disbandPending) clearLobbyAction();
     if (roomInfo) {
       roomInfo = { ...roomInfo, status, locked: true };
       updateLobby(communityLobbyState(roomInfo, localPlayerId));
@@ -190,7 +199,9 @@ export function createSession({
     if (phase === "lobby") {
       view.setLobbyError(releasedRoomLabel);
       view.setLobbyBusy(true, releasedRoomLabel);
-      view.showRoomReleased?.();
+      if (disbandPending || roomEndRequest) return;
+      if (status === disbandedRoomStatus) void lobbyAction({ type: "exit" });
+      else view.showRoomReleased?.();
     } else if (phase === "playing" || phase === "waiting") {
       applySettlement({
         status: "closed",
@@ -392,6 +403,10 @@ export function createSession({
   function clearLobbyAction() {
     if (!pendingLobbyAction) return;
     pendingLobbyAction = undefined;
+    if (roomReleased) {
+      view.setLobbyBusy(true, releasedRoomLabel);
+      return;
+    }
     view.setLobbyBusy(Boolean(wimClient && !wimClient.joined), wimClient?.status === "closed"
       ? "服务器已断开，请重新连接" : "正在连接服务器");
   }
@@ -431,6 +446,22 @@ export function createSession({
     return lobbyState.players.findIndex((player) => player?.id === localPlayerId);
   }
 
+  function canDisbandRoom() {
+    return Boolean(room && roomAuthToken && !roomReleased && roomInfo?.status === 1 && lobbyState.isHost);
+  }
+
+  function requestRoomEnd() {
+    // A host close can destroy the WebView while this keepalive request is in flight.
+    if (roomEndRequest) return;
+    roomEndRequest = endCommunityRoom(room, roomAuthToken, trafficLog)
+      .then(() => handleCommunityRoomReleased(disbandedRoomStatus), (error) => {
+        if (phase === "destroyed" || roomReleased) return;
+        view.setLobbyError(error.message);
+        view.showToast?.(error.message);
+        report(error, "lobbyAction");
+      }).finally(() => { roomEndRequest = undefined; });
+  }
+
   async function lobbyAction(action) {
     if (phase !== "lobby") return;
     const windowAction = action.type === "minimize" || action.type === "exit";
@@ -444,22 +475,30 @@ export function createSession({
       return;
     }
 
-    const cancelSlotBeforeExit = action.type === "exit" ? seatedCancelSlot() : -1;
-    if (cancelSlotBeforeExit !== -1 && pendingLobbyAction) {
+    const exiting = action.type === "exit";
+    const disband = exiting && action.disband === true;
+    const cancelSlotBeforeExit = exiting && !disband ? seatedCancelSlot() : -1;
+    if (exiting && pendingLobbyAction && (disband || pendingLobbyAction.disband || cancelSlotBeforeExit !== -1)) {
       view.showToast?.("正在处理，请稍候");
       return;
     }
+    if (exiting && !roomReleased && disband !== canDisbandRoom()) {
+      view.showToast?.("房间状态已变化，请重新确认");
+      return;
+    }
 
-    const request = !windowAction || cancelSlotBeforeExit !== -1 ? {} : undefined;
+    const request = !windowAction || disband || cancelSlotBeforeExit !== -1 ? { disband } : undefined;
     if (request) {
       pendingLobbyAction = request;
-      view.setLobbyBusy(true, cancelSlotBeforeExit !== -1 ? "正在取消报名" : undefined);
+      view.setLobbyBusy(true, disband ? "正在关闭游戏" : cancelSlotBeforeExit !== -1 ? "正在取消报名" : undefined);
     }
     view.setLobbyError("");
-    let cancellingBeforeExit = false;
+    let preparingExit = cancelSlotBeforeExit !== -1;
     try {
-      if (cancelSlotBeforeExit !== -1) {
-        cancellingBeforeExit = true;
+      if (disband && !roomReleased) {
+        requestRoomEnd();
+        void notifyRoomDissolved?.();
+      } else if (cancelSlotBeforeExit !== -1) {
         try {
           await runRoomRequest(
             (signal) => applyCommunityRoom(room, roomAuthToken, {
@@ -479,8 +518,8 @@ export function createSession({
             throw error;
           }
         }
-        cancellingBeforeExit = false;
       }
+      preparingExit = false;
       const detail = action.type === "minimize" ? { ...action, status: Number(lobbyState.ready) } : action;
       if (await handler(detail) === false && phase === "lobby") {
         const message = action.type === "minimize" ? "当前无法最小化游戏" :
@@ -488,7 +527,7 @@ export function createSession({
         view.showToast?.(message);
       }
     } catch (error) {
-      const communityError = useCommunityHandler || cancellingBeforeExit;
+      const communityError = useCommunityHandler || preparingExit;
       if (communityError && error?.name === "AbortError") return;
       if (phase === "lobby" && (!request || pendingLobbyAction === request)) {
         if (communityError && error instanceof RoomConnectionError) {
@@ -964,7 +1003,7 @@ export function createSession({
     start() {
       if (phase !== "idle") throw new Error("An SDK instance can only be started once");
       phase = "lobby";
-      view.mount({ reconnect, lobbyAction, exitSettlement, inspectAppUser, scanBridges,
+      view.mount({ reconnect, lobbyAction, canDisbandRoom, exitSettlement, inspectAppUser, scanBridges,
         uploadSettlement: settlement.onUpload ? uploadSettlement : undefined,
         retryCommunitySubmission: room && !transport ? () => sendCommunityFinish(true) : undefined,
       });

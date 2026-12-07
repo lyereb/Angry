@@ -100,8 +100,10 @@ export function createView(root, title, lobbyOptions, showConnection = true, tra
     screen.replaceChildren(content);
   }
 
-  const lobby = createDuelLobby(element, title, lobbyOptions, (action) => actions.lobbyAction(action), showToast);
+  const lobby = createDuelLobby(element, title, lobbyOptions, (action) => actions.lobbyAction(action),
+    showToast, () => actions?.canDisbandRoom?.());
   const debug = trafficLog && createDebugPanel(element, trafficLog, {
+    communityRoom: lobbyOptions.communityRoom,
     inspectUser: () => actions.inspectAppUser(), scanBridges: () => actions.scanBridges(), inspectClose, showToast,
   });
   if (debug) shell.append(debug.dialog);
@@ -147,6 +149,9 @@ export function createView(root, title, lobbyOptions, showConnection = true, tra
       screen.scrollTop = 0;
     },
     updateLobby: lobby.update,
+    setDebugRoomRole(isHost) {
+      debug?.setRoomRole(isHost);
+    },
     updateRoomBranding({ title: nextTitle, iconUrl: nextIconUrl, rules }) {
       title = nextTitle || title;
       iconUrl = nextIconUrl || iconUrl;
@@ -273,10 +278,16 @@ async function copyLogText(dialog, value) {
   }
 }
 
-function createDebugPanel(element, trafficLog, { inspectUser, scanBridges, inspectClose, showToast }) {
+const sdkVersion = "0.1.49";
+
+function createDebugPanel(element, trafficLog, { communityRoom, inspectUser, scanBridges, inspectClose, showToast }) {
   const dialog = element("dialog", "whack-duel-log-dialog");
   dialog.setAttribute("aria-label", "调试");
   const header = element("div", "whack-duel-log-header");
+  const details = element("div", "whack-duel-debug-details");
+  const version = element("span", "whack-duel-debug-version", `SDK 版本：${sdkVersion}`);
+  const roomRole = element("span", "whack-duel-debug-role");
+  details.append(version, roomRole);
   const connection = element("div", "whack-duel-debug-connection");
   const tools = element("div", "whack-duel-debug-actions");
   const log = element("pre", "whack-duel-log-content");
@@ -289,6 +300,12 @@ function createDebugPanel(element, trafficLog, { inspectUser, scanBridges, inspe
     control.addEventListener("click", onClick);
     return control;
   }
+
+  function setRoomRole(isHost) {
+    const role = !communityRoom ? "不适用" : isHost == null ? "未确认" : isHost ? "是" : "否";
+    roomRole.textContent = `是否为房主：${role}`;
+  }
+  setRoomRole(null);
 
   const runTool = (tool) => async () => {
     await tool();
@@ -311,7 +328,7 @@ function createDebugPanel(element, trafficLog, { inspectUser, scanBridges, inspe
     }),
     button("whack-duel-log-clear", "清空日志", () => trafficLog.clear()),
   );
-  dialog.append(header, connection, tools, element("h3", "whack-duel-log-heading", "服务器通信日志"), log, footer);
+  dialog.append(header, details, connection, tools, element("h3", "whack-duel-log-heading", "服务器通信日志"), log, footer);
   trafficLog.subscribe((value) => {
     logText = value;
     log.textContent = logText || "暂无通信记录";
@@ -319,6 +336,7 @@ function createDebugPanel(element, trafficLog, { inspectUser, scanBridges, inspe
   return {
     dialog,
     connection,
+    setRoomRole,
     button: button("whack-duel-log-button", "调试", () => { if (!dialog.open) dialog.showModal(); }),
   };
 }

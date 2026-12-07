@@ -118,6 +118,24 @@ function buildGameSdk({
     else view.minimize();
   }
 
+  async function notifyRoomDissolved() {
+    const call = { chatRoomId: room?.chatRoomId ?? null, gameId: nativeGameId };
+    try {
+      const target = appUser.getWindowAction("roomDissolved");
+      if (!target?.call) {
+        trafficLog.write("宿主未提供 roomDissolved", call);
+        return;
+      }
+      call.method = target.method;
+      trafficLog.write("通知宿主解散房间", call);
+      if (await target.call({ chatRoomId: call.chatRoomId, gameId: call.gameId }) === false) {
+        trafficLog.write("宿主拒绝 roomDissolved", call);
+      }
+    } catch (error) {
+      trafficLog.write("通知宿主解散房间失败", { ...call, message: error?.message ?? "未知错误" });
+    }
+  }
+
   let closeRequest;
   function closeGame(detail) {
     closeRequest ??= Promise.resolve().then(async () => {
@@ -170,6 +188,7 @@ function buildGameSdk({
     gameId, game, transport, lobby, settlement, onAppUser, onGuestRequired, onMessage, onError, room, trafficLog, startupError,
     roomWsUrl: resolvedRoomWsUrl,
     appUser,
+    notifyRoomDissolved,
     view,
   });
 }

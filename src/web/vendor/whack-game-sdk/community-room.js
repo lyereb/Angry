@@ -67,6 +67,7 @@ async function postCommunityApi(room, path, authToken, params, signal, log, labe
     signal,
     redirect: "error",
     cache: "no-store",
+    keepalive: labels.keepalive,
   }).catch(error => {
     log?.write(`HTTP 失败 #${requestId}`, {
       url: endpoint.href, error: signal?.aborted ? "请求已取消或超时" : error?.message ?? "网络错误",
@@ -194,6 +195,24 @@ export async function startCommunityRoom(room, authToken, signal, log) {
       invalidFormat: "服务器返回的开始游戏响应格式无效。",
       codeError: "开始游戏失败",
       useServerMsg: true,
+    },
+  );
+}
+
+export async function endCommunityRoom(room, authToken, log) {
+  return postCommunityApi(
+    room,
+    "/games/room/end",
+    authToken,
+    { group_id: room.groupId, game_id: room.gameId, chat_room_id: room.chatRoomId },
+    undefined,
+    log,
+    {
+      httpError: "解散房间请求失败",
+      invalidFormat: "服务器返回的解散房间响应格式无效。",
+      codeError: "解散房间失败",
+      useServerMsg: true,
+      keepalive: true,
     },
   );
 }

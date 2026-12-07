@@ -142,7 +142,7 @@ function findWkTarget(host) {
   return undefined;
 }
 
-function callWkHandler(host, target, method, params, signal) {
+function callWkHandler(host, target, method, params, signal, waitForResponse = true) {
   return new Promise((resolve, reject) => {
     if (signal.aborted) return reject(signal.reason);
     let queue;
@@ -175,7 +175,11 @@ function callWkHandler(host, target, method, params, signal) {
         return;
       }
       try {
-        bridge.callHandler(method, params, (response) => finish(null, response));
+        if (waitForResponse) bridge.callHandler(method, params, (response) => finish(null, response));
+        else {
+          bridge.callHandler(method, params);
+          finish(null);
+        }
       } catch {
         finish(new AppBridgeError("call_failed", `调用 iOS 的 ${method} 时发生错误。`));
       }
@@ -292,7 +296,11 @@ export function createAppUserReader(document, appBridge, readRoomToken = false) 
       return {
         path: target.path,
         method: `${target.path}.${method}`,
-        call: ({ gameId, status }) => method === "hide" ? bridge.hide(gameId, status) : bridge.close(gameId),
+        call: ({ chatRoomId, gameId, status }) => {
+          if (method === "hide") return bridge.hide(gameId, status);
+          if (method === "roomDissolved") return bridge.roomDissolved(chatRoomId, gameId);
+          return bridge.close(gameId);
+        },
       };
     }
     const wkTarget = findWkTarget(host);
@@ -300,7 +308,7 @@ export function createAppUserReader(document, appBridge, readRoomToken = false) 
       return {
         path: wkBridgePath,
         method: `${wkBridgePath}.callHandler(${method})`,
-        call: (params) => callWkHandler(host, wkTarget, method, params, wkRequests.signal),
+        call: (params) => callWkHandler(host, wkTarget, method, params, wkRequests.signal, method !== "roomDissolved"),
       };
     }
     return target ? { path: target.path } : undefined;

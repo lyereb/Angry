@@ -19,7 +19,7 @@ export function createGameSdk(options) {
 }
 
 function buildGameSdk({
-  root, gameId, game, transport, title = "游戏大厅", orientation = "portrait", lobby = {}, settlement = {}, appBridge,
+  root, gameId, game, transport, title = "互动大厅", orientation = "portrait", lobby = {}, settlement = {}, appBridge,
   onAppUser, onGuestRequired,
   roomApiBaseUrl, roomWsUrl, requireCommunityRoom = false, debugEnabled = true, onMessage, onError,
 }, startupError) {
@@ -104,13 +104,13 @@ function buildGameSdk({
     const target = appUser.getWindowAction("hide");
     if (target?.call) {
       const params = { gameId: nativeGameId, status };
-      trafficLog.write("最小化游戏调用", { method: target.method, ...params });
+      trafficLog.write("最小化互动调用", { method: target.method, ...params });
       try {
         const result = await target.call(params);
-        if (result === false) trafficLog.write("最小化游戏被宿主拒绝", { method: target.method });
+        if (result === false) trafficLog.write("最小化互动被宿主拒绝", { method: target.method });
         return result;
       } catch (error) {
-        trafficLog.write("最小化游戏调用失败", { method: target.method, message: error?.message ?? "未知错误" });
+        trafficLog.write("最小化互动调用失败", { method: target.method, message: error?.message ?? "未知错误" });
         throw error;
       }
     }
@@ -149,22 +149,22 @@ function buildGameSdk({
         call.gameIdType = argument === null ? "null" : typeof argument;
         if (!target?.call && !bridgeAvailable) {
           const nativeHost = Boolean(target) || appUser.hasNativeHost();
-          const message = nativeHost ? "宿主未提供关闭游戏接口" : "当前环境无法关闭游戏";
-          trafficLog.write("关闭游戏未调用", { ...call, message });
+          const message = nativeHost ? "宿主未提供关闭互动接口" : "当前环境无法关闭互动";
+          trafficLog.write("关闭互动未调用", { ...call, message });
           if (nativeHost || detail.source === "lobby") view.showToast(message);
           return;
         }
-        trafficLog.write("关闭游戏调用", call);
+        trafficLog.write("关闭互动调用", call);
         const result = await (target?.call
           ? target.call({ gameId: nativeGameId }) : appBridge.call("closeGame", { gameId, ...detail }));
-        trafficLog.write(result === false ? "关闭游戏被宿主拒绝" : "关闭游戏调用返回", {
+        trafficLog.write(result === false ? "关闭互动被宿主拒绝" : "关闭互动调用返回", {
           ...call,
           returnType: result === null ? "null" : typeof result,
           returnValue: typeof result === "boolean" ? result : undefined,
         });
         return result;
       } catch (error) {
-        trafficLog.write("关闭游戏调用失败", {
+        trafficLog.write("关闭互动调用失败", {
           ...call, message: typeof error === "string" ? error : error?.message ?? "未知错误",
         });
         throw error;

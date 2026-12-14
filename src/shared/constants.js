@@ -19,12 +19,13 @@ export const CHAR_HEIGHT = 78;
 
 // 单键蓄力参数
 export const CHARGE_DURATION = 0.75;   // 从 0 到 100% 蓄满耗时（秒）
-export const MIN_INPUT_CHARGE = 0.05;  // 点按也会发出最低力度
-export const SHOOT_SPEED = 1815;      // 固定出手初速度（较初始 1210 提升 50%），蓄力只改变角度
+export const MIN_INPUT_CHARGE = 0.05;  // 轻点时使用的最低蓄力值
+export const MIN_SHOOT_SPEED = 50;     // 轻点出手初速度（像素/秒）
+export const MAX_SHOOT_SPEED = 1815;   // 满蓄出手初速度（像素/秒）
 
 export function getLaunchAngle(side, charge) {
-  const strength = Math.max(MIN_INPUT_CHARGE, Math.min(charge, 1));
-  const angle = (24 + 60 * strength) * Math.PI / 180;
+  const strength = (Math.max(MIN_INPUT_CHARGE, Math.min(charge, 1)) - MIN_INPUT_CHARGE) / (1 - MIN_INPUT_CHARGE);
+  const angle = (27 + 48 * strength) * Math.PI / 180;
   return side === 'p1' ? angle : Math.PI - angle;
 }
 

@@ -70,7 +70,7 @@ try {
 }
 
 // 3. 验证同种子 40 关递进洗牌、40 关物理难度与对称红线、以及 P1/P2 权威同步预测逻辑
-const { TOTAL_LEVELS } = await import('../dist/shared/constants.js');
+const { CHARGE_DURATION, FIXED_DT, MIN_INPUT_CHARGE, TOTAL_LEVELS } = await import('../dist/shared/constants.js');
 const { generateSeededLevelQueue, getLevelById } = await import('../dist/shared/levels.js');
 const { PhysicsWorld } = await import('../dist/shared/physics.js');
 
@@ -118,31 +118,53 @@ console.log('[PASS] 3b. 左右玩家共用中线的唯一篮筐');
 for (const side of ['p1', 'p2']) {
   let lastAngle = 0;
   let lastApex = Infinity;
-  let speed;
-  for (const charge of [0.05, 0.3, 0.65, 1]) {
+  let lastSpeed = 0;
+  for (const charge of [0, 0.3, 0.65, 1]) {
     const court = new PhysicsWorld(1);
-    court.elements = [];
-    court.hoops = [];
-    court.releaseShoot(side, charge);
+    if (charge > 0) {
+      court.elements = [];
+      court.hoops = [];
+    }
+    court.startCharge(side);
+    for (let frame = 0; frame < Math.round(charge * CHARGE_DURATION / FIXED_DT); frame++) court.step();
+    const effectiveCharge = Math.max(MIN_INPUT_CHARGE, court.players[side].charge);
+    assert.equal(court.releaseShoot(side), true, '松手应发球');
     const ball = court.players[side].ball;
     assert.ok(side === 'p1' ? ball.vx > 0 : ball.vx < 0, '两边都应朝中线投球');
     const angle = Math.atan2(-ball.vy, Math.abs(ball.vx));
     assert.ok(angle > lastAngle && angle < Math.PI / 2, '蓄力增加时发射角应变陡');
     const shotSpeed = Math.hypot(ball.vx, ball.vy);
-    speed ??= shotSpeed;
-    assert.ok(Math.abs(speed - shotSpeed) < 1e-8, '蓄力只改变角度');
+    assert.ok(shotSpeed > lastSpeed, '蓄力越久，出手初速度越大');
+    const expectedSpeed = 50 + (1815 - 50) * (effectiveCharge - MIN_INPUT_CHARGE) / (1 - MIN_INPUT_CHARGE);
+    assert.ok(Math.abs(shotSpeed - expectedSpeed) < 1e-8, '有效蓄力每增加相同比例，初速度应增加相同数值');
+    if (charge === 0) {
+      assert.ok(shotSpeed <= 60, '轻点时球应从出手点附近落下');
+    }
+    if (charge === 1) {
+      assert.ok(Math.abs(shotSpeed - 1815) < 1e-8, '满蓄出手初速度应为 1815 像素/秒');
+      assert.ok(Math.abs(angle - 75 * Math.PI / 180) < 1e-8, '满蓄出手仰角应为 75°');
+    }
     let apex = ball.y;
     for (let step = 0; step < 120 && ball.vy < 0; step++) {
       court.step();
       apex = Math.min(apex, ball.y);
     }
     assert.ok(ball.vy >= 0, '测试球应在观察时间内到达最高点');
+    if (charge === 0) {
+      const startX = ball.x;
+      const startY = ball.y;
+      for (let frame = 0; frame < 10; frame++) court.step();
+      assert.ok(ball.y > startY && Math.abs(ball.x - startX) < 10, '轻点出手后球应迅速在手边下落');
+      for (let frame = 0; frame < 30 && ball.state !== 'ready'; frame++) court.step();
+      assert.equal(ball.state, 'ready', '轻点落回脚下平台后应迅速回球');
+    }
     assert.ok(apex < lastApex, '更大的角度应达到更高位置');
     lastAngle = angle;
     lastApex = apex;
+    lastSpeed = shotSpeed;
   }
 }
-console.log('[PASS] 3c. 双方始终向内投球，蓄力越多越高');
+console.log('[PASS] 3c. 双方轻点近身落球，蓄力越久出手越快且越陡，满蓄 1815 像素/秒、75°');
 
 for (const angle of [0, Math.PI / 2, -Math.PI / 2, Math.PI, Math.PI / 4]) {
   for (const front of [1, -1]) {

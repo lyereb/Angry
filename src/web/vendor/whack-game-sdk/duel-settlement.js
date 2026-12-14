@@ -93,7 +93,7 @@ export function createDuelSettlement(element, { title, iconUrl, actions, result 
     dots.setAttribute("aria-hidden", "true");
     message.append(dots, element("p", null, scores[localSlot] === undefined
       ? "正在获取你的得分，请稍候。"
-      : "对手仍在游戏中，请稍候。"));
+      : "对手仍在互动中，请稍候。"));
   }
   if (status !== "waiting") deck.append(playerCard(1 - localSlot));
 
@@ -108,7 +108,7 @@ export function createDuelSettlement(element, { title, iconUrl, actions, result 
   } else if (upload) buttons.append(upload);
   buttons.dataset.count = upload && !retry ? "2" : "1";
   buttons.append(button(
-    "whack-settlement-button whack-settlement-exit", summary ? "返回大厅" : "退出游戏", actions.exitSettlement,
+    "whack-settlement-button whack-settlement-exit", summary ? "返回大厅" : "退出互动", actions.exitSettlement,
   ));
   footer.append(feedback, submission, buttons);
   const belowDeck = element("div", "whack-settlement-details");

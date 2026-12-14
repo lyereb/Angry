@@ -19,6 +19,7 @@ export function createView(root, title, lobbyOptions, showConnection = true, tra
 
   const shell = element("section", "whack-sdk");
   shell.dataset.orientation = orientation;
+  if (lobbyOptions.communityRoom) shell.dataset.communityRoom = "";
   const unbindButtonSounds = bindButtonSounds(shell);
   const header = element("header", "whack-sdk-header");
   header.hidden = !showConnection;
@@ -278,7 +279,7 @@ async function copyLogText(dialog, value) {
   }
 }
 
-const sdkVersion = "0.1.49";
+const sdkVersion = "0.1.54";
 
 function createDebugPanel(element, trafficLog, { communityRoom, inspectUser, scanBridges, inspectClose, showToast }) {
   const dialog = element("dialog", "whack-duel-log-dialog");

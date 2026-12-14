@@ -1,5 +1,5 @@
 // 前后端 100% 同构、零依赖、确定性 2D 物理世界引擎（纯原生 ES Module）
-// 支持蓄力调角、双球互撞、弹板、定向弹簧、气球、风场、磁铁、升降平台、风车与双层进球判定。
+// 支持蓄力调速和调角、双球互撞、弹板、定向弹簧、气球、风场、磁铁、升降平台、风车与双层进球判定。
 
 import {
   WORLD_WIDTH,
@@ -11,9 +11,11 @@ import {
   BALL_RADIUS,
   BALL_RESTITUTION,
   BALL_FRICTION,
+  CHAR_WIDTH,
   CHARGE_DURATION,
   MIN_INPUT_CHARGE,
-  SHOOT_SPEED,
+  MIN_SHOOT_SPEED,
+  MAX_SHOOT_SPEED,
   getLaunchAngle,
   RESPAWN_DELAY,
   STUCK_SPEED_THRESHOLD,
@@ -161,13 +163,15 @@ export class PhysicsWorld {
     p.stretchAnim = 0.22;
 
     const angleRad = getLaunchAngle(side, finalCharge);
+    const strength = (finalCharge - MIN_INPUT_CHARGE) / (1 - MIN_INPUT_CHARGE);
+    const speed = MIN_SHOOT_SPEED + (MAX_SHOOT_SPEED - MIN_SHOOT_SPEED) * strength;
 
     const b = p.ball;
     b.state = 'flying';
     b.x = p.x + (side === 'p1' ? 18 : -18);
     b.y = p.y - 84;
-    b.vx = Math.cos(angleRad) * SHOOT_SPEED;
-    b.vy = -Math.sin(angleRad) * SHOOT_SPEED;
+    b.vx = Math.cos(angleRad) * speed;
+    b.vy = -Math.sin(angleRad) * speed;
     b.omega = (b.vx >= 0 ? 1 : -1) * (6 + finalCharge * 10);
     b.flightTime = 0;
     b.stuckTime = 0;
@@ -412,6 +416,12 @@ export class PhysicsWorld {
           const rest = el.restitution ?? (el.type === 'bouncy' ? 1.12 : BALL_RESTITUTION);
           const hit = this._collideCircleOBB(ball, el.x, el.y, el.w, el.h, el.angle || 0, rest, el.vx || 0, el.vy || 0);
           if (hit) {
+            // 刚抛出便落回脚下的平台时，收球供玩家立即再投。
+            if (el.style === 'platform' && el.x === player.x && hit.ny < -0.5
+              && Math.abs(ball.x - player.x) <= CHAR_WIDTH / 2 && ball.flightTime < 0.5) {
+              this._destroyBall(player, 'short_drop');
+              break;
+            }
             let boosted = false;
             if (el.type === 'spring') {
               const nx = Math.sin(el.angle);

@@ -227,7 +227,7 @@ class WhackDuelFirstToFiveStage {
         <div class="whack-pk-controls">
           <div class="shoot-pad ${this.mySide} whack-pk-pad" data-pk-pad>
             <div class="pad-header">
-              <span class="pad-badge">按得越久，投得越高</span>
+              <span class="pad-badge">按住蓄力，松手投篮</span>
               <span class="pad-hint">长按屏幕 / 空格键</span>
             </div>
             <div class="charge-bar">
@@ -386,7 +386,7 @@ class WhackDuelFirstToFiveStage {
     const p = this.world.players[this.mySide];
     const pct = Math.round((p.charging ? p.charge : 0) * 100);
     this.els.chargeFill.style.width = `${pct}%`;
-    this.els.chargeMax.classList.toggle('show', pct >= 96);
+    this.els.chargeMax.classList.toggle('show', p.charging && p.charge >= 1);
     this.els.pad.classList.toggle('disabled', this.roundLocked || p.ball.state !== 'ready');
   }
 
@@ -500,7 +500,7 @@ class WhackDuelFirstToFiveStage {
         this.lastLocalShootAt = performance.now();
         this._safeSend('ao:shoot', {
           r: this.roundIndex,
-          c: Number(finalCharge.toFixed(3))
+          c: finalCharge
         });
         if (this.isHost && !this.soloBot) {
           this._broadcastSync(this.lastLocalShootAt);

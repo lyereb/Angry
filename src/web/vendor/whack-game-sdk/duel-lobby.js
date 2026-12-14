@@ -28,7 +28,7 @@ export function createDuelLobby(element, title, options, dispatch, showToast, ca
   minimize.setAttribute("aria-label", "最小化大厅");
   const exit = element("button", "whack-duel-window whack-duel-exit");
   exit.type = "button";
-  exit.setAttribute("aria-label", "关闭游戏");
+  exit.setAttribute("aria-label", "关闭互动");
   exit.addEventListener("click", () => openExitConfirm());
   toolbar.append(minimize, exit);
   lobby.prepend(toolbar);
@@ -96,12 +96,12 @@ export function createDuelLobby(element, title, options, dispatch, showToast, ca
   controls.append(readyButton, startButton);
   const rules = element("section", "whack-duel-rules");
   const rulesText = element("p", "whack-duel-rules-text", options.rules);
-  rules.append(element("h2", "whack-duel-rules-heading", "游戏规则"), rulesText);
+  rules.append(element("h2", "whack-duel-rules-heading", "互动规则"), rulesText);
   if (options.rules) details.append(rules);
   const error = element("p", "whack-duel-error");
   error.setAttribute("role", "alert");
   error.hidden = true;
-  const startedLabel = "游戏已开始";
+  const startedLabel = "互动已开始";
   const matchStatus = element("p", "whack-duel-match-status");
   matchStatus.setAttribute("role", "status");
   matchStatus.hidden = true;
@@ -170,7 +170,7 @@ export function createDuelLobby(element, title, options, dispatch, showToast, ca
 
   function openExitConfirm() {
     confirmDisband = Boolean(canDisbandRoom?.());
-    const label = confirmDisband ? "是否解散房间" : "是否退出游戏";
+    const label = confirmDisband ? "是否解散房间" : "是否退出互动";
     exitHeading.textContent = label;
     exitConfirm.setAttribute("aria-label", label);
     const willCancelApply = communityRoom && !state.isHost && state.ready && state.canReady && !state.inProgress;

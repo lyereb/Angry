@@ -49,7 +49,7 @@ function apiMessage(result, fallback) {
 }
 
 async function postCommunityApi(room, path, authToken, params, signal, log, labels) {
-  if (!authToken) throw new Error("缺少游戏登录凭证，请从 App 重新进入。");
+  if (!authToken) throw new Error("缺少互动登录凭证，请从 App 重新进入。");
   const endpoint = path === "/games/room/info" ? room.endpoint : new URL(path, room.endpoint);
   const requestId = ++nextHttpRequestId;
   const headers = {
@@ -191,9 +191,9 @@ export async function startCommunityRoom(room, authToken, signal, log) {
     signal,
     log,
     {
-      httpError: "开始游戏请求失败",
-      invalidFormat: "服务器返回的开始游戏响应格式无效。",
-      codeError: "开始游戏失败",
+      httpError: "开始互动请求失败",
+      invalidFormat: "服务器返回的开始互动响应格式无效。",
+      codeError: "开始互动失败",
       useServerMsg: true,
     },
   );
@@ -232,7 +232,7 @@ export async function submitCommunityResult(room, authToken, rules, scores, sign
   }
   if (!Array.isArray(scores) || scores.length !== types.size ||
       scores.some((item) => !types.delete(item?.type) || !isResultScore(item.type, item.score))) {
-    throw new Error("游戏成绩必须为房间的每项结算规则提供一个有效数值。");
+    throw new Error("互动成绩必须为房间的每项结算规则提供一个有效数值。");
   }
   return postCommunityApi(
     room,

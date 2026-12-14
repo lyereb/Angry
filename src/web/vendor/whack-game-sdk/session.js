@@ -298,7 +298,7 @@ export function createSession({
     try {
       const { info, wimToken } = await runRoomRequest(
         (signal) => fetchCommunityRoom(room, authToken, profile.id, signal, trafficLog),
-        "房间信息请求超时，请重新打开游戏。",
+        "房间信息请求超时，请重新打开互动。",
       );
       if (phase === "destroyed" || roomReleased) return;
       applyRoomInfo(info, profile.id);
@@ -378,7 +378,7 @@ export function createSession({
       if (!lobbyState.isHost || !lobbyState.canStart || !lobbyState.players.every(Boolean)) return;
       await runRoomRequest(
         (signal) => startCommunityRoom(room, roomAuthToken, signal, trafficLog),
-        "开始游戏请求超时，请重试。",
+        "开始互动请求超时，请重试。",
       );
       if (phase !== "lobby" || roomReleased || wimClient?.joined) return;
     } else {
@@ -412,7 +412,7 @@ export function createSession({
   }
 
   function lobbyBlockReason(action, handler, windowAction, useCommunityHandler) {
-    if (!handler) return action.type === "exit" ? "当前环境无法关闭游戏" : "当前大厅暂不可操作";
+    if (!handler) return action.type === "exit" ? "当前环境无法关闭互动" : "当前大厅暂不可操作";
     if (windowAction) return "";
     if (pendingLobbyAction) return "正在处理，请稍候";
     if (roomReleased) return releasedRoomLabel;
@@ -490,7 +490,7 @@ export function createSession({
     const request = !windowAction || disband || cancelSlotBeforeExit !== -1 ? { disband } : undefined;
     if (request) {
       pendingLobbyAction = request;
-      view.setLobbyBusy(true, disband ? "正在关闭游戏" : cancelSlotBeforeExit !== -1 ? "正在取消报名" : undefined);
+      view.setLobbyBusy(true, disband ? "正在关闭互动" : cancelSlotBeforeExit !== -1 ? "正在取消报名" : undefined);
     }
     view.setLobbyError("");
     let preparingExit = cancelSlotBeforeExit !== -1;
@@ -522,8 +522,8 @@ export function createSession({
       preparingExit = false;
       const detail = action.type === "minimize" ? { ...action, status: Number(lobbyState.ready) } : action;
       if (await handler(detail) === false && phase === "lobby") {
-        const message = action.type === "minimize" ? "当前无法最小化游戏" :
-          action.type === "exit" ? "当前无法关闭游戏" : "当前无法完成此操作";
+        const message = action.type === "minimize" ? "当前无法最小化互动" :
+          action.type === "exit" ? "当前无法关闭互动" : "当前无法完成此操作";
         view.showToast?.(message);
       }
     } catch (error) {
@@ -537,7 +537,7 @@ export function createSession({
         }
         let message = "大厅操作失败，请重试。";
         if (communityError && error?.constructor === Error && error.message) message = error.message;
-        else if (action.type === "exit") message = "关闭游戏失败，请重试";
+        else if (action.type === "exit") message = "关闭互动失败，请重试";
         else if (action.type === "minimize") message = "最小化失败，请重试";
         if (communityError) trafficLog?.write("HTTP 请求失败", { message });
         view.setLobbyError(message);
@@ -602,6 +602,63 @@ export function createSession({
       }
       report(error, "sendFinish");
     }
+  }
+
+  async function submitScoreSilently(current, data) {
+    const active = () => phase === "playing" && round === current && !roomReleased && current.started;
+    if (current.scoreSubmitted) return;
+    if (current.silentSubmitPromise) return current.silentSubmitPromise;
+    if (!active()) throw new Error("The round has ended");
+
+    const communityFinish = Boolean(room && !transport);
+    if (!communityFinish) {
+      if (connection?.status !== "open") throw new Error("The SDK is disconnected");
+      const message = {
+        type: "round.finish",
+        gameId,
+        roundId: current.id,
+        payload: { reason: "game", data },
+      };
+      trafficLog?.write("通信发送", message);
+      transport.send(message);
+      current.scoreSubmitted = true;
+      current.submittedScores = data?.scores;
+      return;
+    }
+
+    const request = new AbortController();
+    scoreRequest = request;
+    const timeout = setTimeout(() => request.abort(), 10000);
+    const task = (async () => {
+      try {
+        let rules = roomInfo?.result_rules;
+        if (!Array.isArray(rules) || !rules.length) {
+          const { info } = await fetchCommunityRoom(room, roomAuthToken, localPlayerId, request.signal, trafficLog);
+          if (!active()) return;
+          roomInfo = info;
+          rules = info.result_rules;
+        }
+        await submitCommunityResult(room, roomAuthToken, rules, data?.scores, request.signal, trafficLog);
+        if (!active()) return;
+        current.scoreSubmitted = true;
+        current.submittedScores = data?.scores;
+      } catch (error) {
+        if (!active()) return;
+        const message = request.signal.aborted ? "成绩提交超时，请重试。" : error?.message ?? "成绩提交失败。";
+        if (request.signal.aborted || error instanceof RoomConnectionError) {
+          roomConnectionFailed(new Error(message), "submitCommunityResult");
+        } else {
+          report(new Error(message), "submitCommunityResult");
+        }
+        throw new Error(message);
+      } finally {
+        clearTimeout(timeout);
+        if (scoreRequest === request) scoreRequest = undefined;
+        if (current.silentSubmitPromise === task) current.silentSubmitPromise = undefined;
+      }
+    })();
+    current.silentSubmitPromise = task;
+    return task;
   }
 
   async function sendCommunityFinish(refreshRules = false) {
@@ -704,22 +761,27 @@ export function createSession({
     const detail = { gameId, roundId: round.id, status: round.settlement.status };
     enterLobby();
     try {
-      if (await settlement.onExit?.(detail) === false && phase === "lobby") view.showToast?.("当前无法关闭游戏");
+      if (await settlement.onExit?.(detail) === false && phase === "lobby") view.showToast?.("当前无法关闭互动");
     } catch (error) {
       report(error, "exitSettlement");
-      if (phase === "lobby") view.showToast?.("关闭游戏失败，请重试");
+      if (phase === "lobby") view.showToast?.("关闭互动失败，请重试");
     }
   }
 
   function waitForResult(reason, finish) {
     phase = "waiting";
     const communityFinish = room && !transport && reason === "game";
-    if (communityFinish) round.communityFinish = { scores: finish.data?.scores };
-    else round.finish = finish;
+    const alreadySubmitted = communityFinish && round.scoreSubmitted;
+    if (communityFinish && !alreadySubmitted) {
+      scoreRequest?.abort();
+      round.communityFinish = { scores: finish.data?.scores };
+    } else if (!communityFinish) {
+      round.finish = finish;
+    }
     stopGame(round, reason);
     if (phase === "waiting") {
       const rule = communityFinish ? primaryResultRule(roomInfo?.result_rules) : undefined;
-      const reported = round.communityFinish?.scores;
+      const reported = alreadySubmitted ? round.submittedScores : round.communityFinish?.scores;
       const score = Array.isArray(reported) ? reported.find((item) => item?.type === rule?.rule_code)?.score : undefined;
       const scores = [undefined, undefined];
       if (Number.isFinite(score)) scores[round.localSlot] = score;
@@ -727,8 +789,8 @@ export function createSession({
         status: "waiting", players: round.players, localSlot: round.localSlot, scores,
         scoreRuleCode: rule?.rule_code, scoreUnit: resultRuleUnit(rule),
       });
-      if (communityFinish) void sendCommunityFinish();
-      else sendFinish();
+      if (communityFinish && !alreadySubmitted) void sendCommunityFinish();
+      else if (!communityFinish && !round.scoreSubmitted) sendFinish();
     }
   }
 
@@ -797,6 +859,9 @@ export function createSession({
       try {
         Promise.resolve(game.start({
           container, gameId, roundId, payload, signal: current.controller.signal, finish,
+          submitScore(data) {
+            return submitScoreSilently(current, data);
+          },
           send(type, data) {
             if (!isPlaying() || !current.started) throw new Error("The round has ended");
             send(type, data, roundId);
